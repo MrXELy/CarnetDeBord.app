@@ -142,6 +142,11 @@ export interface MapLeg {
   waypoints?: MapWaypoint[];
   /** Km au compteur utilisés pour choisir l'itinéraire (anciennes cartes : absent). */
   odo?: number | null;
+  /**
+   * Itinéraire repris d'une correction à la main : `trip`, tracé d'un trajet habituel (mêmes lieux) ;
+   * `pass`, calculé par des points de passage habituels (placés pour d'autres trajets).
+   */
+  habit?: 'trip' | 'pass';
 }
 
 /** Point de passage enregistré avec un tronçon : une ville, ou un point placé sur la carte. */

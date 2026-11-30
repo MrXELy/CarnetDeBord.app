@@ -314,6 +314,11 @@ export class EventStore {
     return this.weekMaps.alive().find((m) => new Date(m.week_start).toISOString() === iso) ?? null;
   }
 
+  /** Cartes de toutes les semaines : leurs itinéraires choisis à la main servent de trajets habituels. */
+  allWeekMaps(): WeekMap[] {
+    return this.weekMaps.alive();
+  }
+
   saveWeekMap(map: WeekMap) {
     this.weekMaps.save(map);
     this.commit();

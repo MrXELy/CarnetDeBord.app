@@ -45,7 +45,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Status = { state: 'idle' } | { state: 'busy'; message: string } | { state: 'error'; message: string };
+type Status = { state: 'idle' } | { state: 'busy' | 'error' | 'info'; message: string };
 
 export default function WeekMap({ start, events, day, onEdit, onClose }: Props) {
   const { store } = useEvents();
@@ -410,7 +410,18 @@ export default function WeekMap({ start, events, day, onEdit, onClose }: Props) 
           <RouteChoiceSheet
             segment={chosen.segment}
             current={chosen.leg}
-            onChoose={(option) => store.saveWeekMap(withChosenRoute(saved, segmentKey(chosen.segment), option))}
+            onChoose={(option) => {
+              const next = withChosenRoute(saved, segmentKey(chosen.segment), option);
+              store.saveWeekMap(next);
+              // Mêmes trajets de la semaine : le même itinéraire repris (seuls les tronçons modifiés changent d'objet).
+              const n = next.legs.filter((l, i) => l.habit === 'trip' && l !== saved.legs[i]).length;
+              const s = n > 1 ? 's' : '';
+              setStatus(
+                n
+                  ? { state: 'info', message: `Itinéraire appliqué aussi à ${n} autre${s} trajet${s} identique${s}.` }
+                  : { state: 'idle' },
+              );
+            }}
             onClose={() => setChoosing(null)}
           />
         </Suspense>
@@ -429,6 +440,8 @@ function RouteItem({ route, onChoose }: { route: RouteLeg; onChoose?: () => void
         Itinéraire : {Math.round(route.leg.km).toLocaleString('fr-FR')} km
         {route.segment.odometerKm != null && ` · compteur ${route.segment.odometerKm.toLocaleString('fr-FR')} km`}
         {route.leg.manual && (route.leg.via ? ` · ${route.leg.via}` : ' · choisi')}
+        {route.leg.habit === 'trip' && ' · habituel'}
+        {route.leg.habit === 'pass' && ' · passage habituel'}
       </button>
     </li>
   );
