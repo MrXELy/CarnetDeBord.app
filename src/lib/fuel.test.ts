@@ -168,15 +168,53 @@ describe('isDoumenCity', () => {
 });
 
 describe('changement de camion', () => {
-  it('écarte la conso d’un camion rendu puis repris entre deux pleins', () => {
-    const handover = (at: string, extra: Partial<TripEvent>) =>
-      ev(at, { type: 'changement_camion', odometer_km: 1, ...extra });
-    const events = [
+  const handover = (at: string, extra: Partial<TripEvent>) => ev(at, { type: 'changement_camion', ...extra });
+  // Rendu à `rendered` km, repris à `taken` km (autre camion entre les deux).
+  const absence = (rendered: number | null, taken: number | null) => [
+    plein('2026-10-12T08:00', 100_000, 400),
+    handover('2026-10-13T08:00', {
+      prev_tractor_plate: 'AA-111-AA',
+      prev_odometer_km: rendered,
+      tractor_plate: 'BB-222-BB',
+      odometer_km: 50_000,
+    }),
+    handover('2026-10-15T08:00', {
+      prev_tractor_plate: 'BB-222-BB',
+      prev_odometer_km: 50_800,
+      tractor_plate: 'AA-111-AA',
+      odometer_km: taken,
+    }),
+    plein('2026-10-16T08:00', 101_000, 300),
+  ];
+
+  it('écarte la conso d’un camion qui a roulé pendant mon absence', () => {
+    expect(fuelIntervals(absence(100_400, 100_900))[0].problem).toBe('camion changé entre les deux pleins');
+  });
+
+  it('garde la conso d’un camion qui n’a pas bougé (quelques km tolérés)', () => {
+    expect(fuelIntervals(absence(100_400, 100_400))[0].problem).toBeNull();
+    expect(fuelIntervals(absence(100_400, 100_403))[0].problem).toBeNull();
+  });
+
+  it('écarte la conso si un des deux km manque', () => {
+    expect(fuelIntervals(absence(null, 100_400))[0].problem).toBe('camion changé entre les deux pleins');
+    expect(fuelIntervals(absence(100_400, null))[0].problem).toBe('camion changé entre les deux pleins');
+  });
+
+  it('voit une absence sans étape de changement (journée commencée sur un autre camion)', () => {
+    const away = (km: number) => [
       plein('2026-10-12T08:00', 100_000, 400),
-      handover('2026-10-13T08:00', { prev_tractor_plate: 'AA-111-AA', tractor_plate: 'BB-222-BB' }),
-      handover('2026-10-15T08:00', { prev_tractor_plate: 'BB-222-BB', tractor_plate: 'AA-111-AA' }),
+      ev('2026-10-12T18:00', { type: 'fin_journee', odometer_km: 100_400 }),
+      ev('2026-10-13T08:00', { type: 'debut_journee', tractor_plate: 'BB-222-BB', odometer_km: 50_000 }),
+      handover('2026-10-15T08:00', {
+        prev_tractor_plate: 'BB-222-BB',
+        prev_odometer_km: 50_800,
+        tractor_plate: 'AA-111-AA',
+        odometer_km: km,
+      }),
       plein('2026-10-16T08:00', 101_000, 300),
     ];
-    expect(fuelIntervals(events)[0].problem).toBe('camion changé entre les deux pleins');
+    expect(fuelIntervals(away(100_400))[0].problem).toBeNull();
+    expect(fuelIntervals(away(100_700))[0].problem).toBe('camion changé entre les deux pleins');
   });
 });

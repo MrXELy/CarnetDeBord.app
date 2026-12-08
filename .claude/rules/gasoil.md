@@ -12,4 +12,4 @@ paths: ["src/lib/fuel.ts", "src/lib/fuel.test.ts", "src/components/stats/FuelSec
 
 ## Changement de camion
 
-Un intervalle entre deux pleins d'un tracteur rendu ou pris entre les deux est écarté (« camion changé entre les deux pleins ») : un autre chauffeur a pu rouler avec. Les km de la période comptent les deux relevés d'un changement de camion.
+Un intervalle entre deux pleins pendant lequel j'ai quitté le tracteur est écarté (« camion changé entre les deux pleins ») : un autre chauffeur a pu rouler avec. **Sauf** si le km en le quittant et en le retrouvant sont connus et à 5 km près (`HANDOVER_TOLERANCE_KM`, déplacement sur le parc). L'absence se voit à toute étape sur un autre tracteur, pas seulement aux étapes « Changement de camion » (oubliées parfois : journée commencée directement sur l'autre camion). Km manquant au départ ou au retour : écarté. Les km de la période comptent les deux relevés d'un changement de camion.

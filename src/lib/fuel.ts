@@ -66,14 +66,14 @@ export function fuelIntervals(events: TripEvent[]): FuelInterval[] {
     byTractor.set(tractor, [...(byTractor.get(tractor) ?? []), e]);
   }
 
-  // Camion rendu ou pris entre deux pleins : quelqu'un d'autre a pu rouler avec, la conso serait fausse.
-  const handovers = new Map<string, string[]>();
-  for (const e of events) {
-    if (e.deleted_at || e.type !== 'changement_camion') continue;
-    for (const plate of [e.prev_tractor_plate, e.tractor_plate]) {
-      const key = plateKey(plate);
-      handovers.set(key, [...(handovers.get(key) ?? []), e.occurred_at]);
+  // Relevés de tous les tracteurs dans l'ordre : on voit quand j'ai quitté un camion et à quel km je l'ai retrouvé.
+  const readings: Reading[] = [];
+  for (const e of [...events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))) {
+    if (e.deleted_at) continue;
+    if (e.type === 'changement_camion') {
+      readings.push({ at: e.occurred_at, tractor: plateKey(e.prev_tractor_plate), km: e.prev_odometer_km ?? null });
     }
+    readings.push({ at: e.occurred_at, tractor: plateKey(e.tractor_plate), km: e.odometer_km });
   }
 
   const intervals: FuelInterval[] = [];
@@ -99,8 +99,10 @@ export function fuelIntervals(events: TripEvent[]): FuelInterval[] {
           liters,
           problem: null,
         };
-        const handedOver = (handovers.get(tractor) ?? []).some((at) => at > interval.start && at < interval.end);
-        interval.problem = handedOver ? 'camion changé entre les deux pleins' : problemOf(interval, missingLiters);
+        const inside = readings.filter((r) => r.at >= interval.start && r.at <= interval.end);
+        interval.problem = droveByOthers(tractor, inside)
+          ? 'camion changé entre les deux pleins'
+          : problemOf(interval, missingLiters);
         intervals.push(interval);
       }
       from = e;
@@ -109,6 +111,39 @@ export function fuelIntervals(events: TripEvent[]): FuelInterval[] {
     }
   });
   return intervals.sort((a, b) => a.end.localeCompare(b.end));
+}
+
+/** Relevé de compteur d'une étape (km inconnu : null). */
+interface Reading {
+  at: string;
+  tractor: string;
+  km: number | null;
+}
+
+/** Écart de compteur toléré entre le camion quitté et retrouvé (déplacé sur le parc, par exemple). */
+export const HANDOVER_TOLERANCE_KM = 5;
+
+/**
+ * Le camion a-t-il pu rouler sans moi ? Chaque fois que je passe sur un autre tracteur
+ * (étape de changement ou simple début de journée), le km en le quittant et en le retrouvant
+ * doivent être connus et presque égaux ; sinon on ne peut pas savoir.
+ */
+function droveByOthers(tractor: string, readings: Reading[]): boolean {
+  let lastKm: number | null = null;
+  let away = false;
+  for (const r of readings) {
+    if (!r.tractor) continue; // étape sans plaque : ne dit rien
+    if (r.tractor !== tractor) {
+      away = true;
+      continue;
+    }
+    if (away) {
+      if (lastKm == null || r.km == null || Math.abs(r.km - lastKm) > HANDOVER_TOLERANCE_KM) return true;
+      away = false;
+    }
+    lastKm = r.km;
+  }
+  return false;
 }
 
 function problemOf(i: FuelInterval, missingLiters: boolean): string | null {
