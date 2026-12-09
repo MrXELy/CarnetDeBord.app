@@ -197,7 +197,12 @@ function currentPosition(): Promise<GeolocationPosition> {
 export async function locateMe(): Promise<Place> {
   const pos = await currentPosition();
   const { latitude, longitude } = pos.coords;
-  const res = await fetch(`${PHOTON}/reverse?lat=${latitude}&lon=${longitude}&lang=fr`);
+  // En France, la base officielle suffit : Photon (parfois en panne) ne sert qu'à l'étranger.
+  const commune = await communeAt(latitude, longitude, AbortSignal.timeout(8000));
+  if (commune) return { ...placeFromCommune(commune), lat: latitude, lon: longitude };
+  const res = await fetch(`${PHOTON}/reverse?lat=${latitude}&lon=${longitude}&lang=fr`, {
+    signal: AbortSignal.timeout(8000),
+  });
   if (!res.ok) throw new Error('Lieu introuvable');
   const data: { features: PhotonFeature[] } = await res.json();
   if (!data.features.length) throw new Error('Lieu introuvable');
