@@ -136,9 +136,9 @@ describe('computeAllowances', () => {
     expect(kinds(day('2026-01-09T12:00', 'Lyon', '2026-01-09T21:15', 'Narbonne'))).toEqual(['01-09 repas']);
   });
 
-  it('casse-croûte : strictement avant 5h', () => {
-    expect(kinds(day('2026-01-13T05:00', 'Narbonne', '2026-01-13T11:00', 'Narbonne'))).toEqual([]);
-    expect(kinds(day('2026-01-13T04:59', 'Narbonne', '2026-01-13T11:00', 'Narbonne'))).toEqual(['01-13 casse_croute']);
+  it("casse-croûte : jusqu'à 5h00 compris", () => {
+    expect(kinds(day('2026-01-13T05:00', 'Narbonne', '2026-01-13T11:00', 'Narbonne'))).toEqual(['01-13 casse_croute']);
+    expect(kinds(day('2026-01-13T05:01', 'Narbonne', '2026-01-13T11:00', 'Narbonne'))).toEqual([]);
   });
 
   it('repas unique de nuit : 4 h entre 22h et 7h, sans casse-croûte', () => {

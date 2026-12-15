@@ -12,7 +12,7 @@ paths: ["src/lib/allowances.ts", "src/lib/allowances.test.ts", "src/components/A
 - Calcul par journée de travail d'après l'heure et le lieu des **débuts et fins de journée** seulement.
 - Les repas à la base portent `meal: 'midi' | 'soir'` (lignes séparées sur la feuille de remboursement).
 - Fin hors des bases → GD 2 repas + découcher si la journée couvre 11h45–14h15, sinon GD 1 repas. Fin à une base → repas midi (11h45–14h15) et soir (18h45–21h15).
-- Casse-croûte : départ strictement avant 5h **et pas de découcher la veille** (sinon compris dans le GD).
+- Casse-croûte : départ jusqu'à 5h00 compris **et pas de découcher la veille** (sinon compris dans le GD).
 - Repas unique de nuit : 4 h entre 22h et 7h, sans casse-croûte ni découcher la veille.
 - Prime départ lundi : dimanche ≥ 22h ou lundi < 2h.
 - Jour sans étape après un découcher (bloqué), compté quand la reprise est notée : GD 2 repas ; + prime bloqué le dimanche et les jours fériés (pas le samedi).

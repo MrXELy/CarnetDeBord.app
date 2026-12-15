@@ -8,7 +8,7 @@ import { normalize } from './search';
  * des débuts et fins de journée :
  * - fin de journée hors des bases : grand déplacement (GD), 2 repas si la journée couvre le midi, sinon 1 ;
  * - fin de journée à une base : repas du midi et du soir selon les horaires ;
- * - casse-croûte : départ avant 5h, sauf après un découcher (il est compris dans le GD de la veille) ;
+ * - casse-croûte : départ jusqu'à 5h00 compris, sauf après un découcher (il est compris dans le GD de la veille) ;
  * - repas unique de nuit : 4 h d'affilée entre 22h et 7h, sans casse-croûte ni découcher la veille ;
  * - prime de départ du lundi : départ le dimanche à partir de 22h ou le lundi avant 2h ;
  * - jour sans étape passé hors des bases (bloqué) : GD 2 repas, plus une prime le dimanche et les jours fériés ;
@@ -217,7 +217,7 @@ export function computeAllowances(events: TripEvent[], settings: AllowanceSettin
     // Dimanche à partir de 22h (déjà la semaine du lundi) ou lundi avant 2h.
     if ((start.getDay() === 0 && hour >= 22) || (start.getDay() === 1 && hour < 2)) add(day, 'prime_lundi', false);
 
-    const early = hour < 5 || day.getTime() !== startOfDay(start).getTime();
+    const early = hour < 5 || (hour === 5 && start.getMinutes() === 0) || day.getTime() !== startOfDay(start).getTime();
     const snack = early && !sleptAway;
     if (snack) add(day, 'casse_croute', abroad);
     else if (!sleptAway && nightMinutes(start, end) >= 240) add(day, 'repas_nuit', abroad);
