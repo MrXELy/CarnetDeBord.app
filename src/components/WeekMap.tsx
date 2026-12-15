@@ -6,7 +6,7 @@ import { dayLabel, summarizeDay, summarizeWeek, timeLabel, weekLabel } from '../
 import { formatPlace } from '../lib/geo';
 import { updateSettings, useSettings } from '../lib/settings';
 import { useEvents } from '../lib/useEvents';
-import { shareFile } from '../lib/share';
+import { saveFile } from '../lib/share';
 import { useSheet } from '../lib/useSheet';
 import { generateWeekMap, keptLeg, legsByKey, withChosenRoute } from '../lib/weekMapGen';
 import {
@@ -157,15 +157,10 @@ export default function WeekMap({ start, events, day, onEdit, onClose }: Props) 
         day ? [dayColor(day)] : days.map(dayColor),
       );
       const name = day ? `carte-${day}.png` : `carte-${format(start, 'yyyy')}-semaine-${weekNumber}.png`;
-      await shareFile(blob, name, title);
+      saveFile(blob, name);
       setStatus({ state: 'idle' });
-    } catch (err) {
-      // Partage annulé par l'utilisateur : rien à signaler.
-      setStatus(
-        err instanceof DOMException && err.name === 'AbortError'
-          ? { state: 'idle' }
-          : { state: 'error', message: 'Image impossible à créer.' },
-      );
+    } catch {
+      setStatus({ state: 'error', message: 'Image impossible à créer.' });
     }
   }
 

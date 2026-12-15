@@ -35,7 +35,7 @@ React 19, Vite, TypeScript, vite-plugin-pwa, date-fns (locale fr), lucide-react,
 - Calculs purs et testés dans `src/lib/` : `rest.ts` (repos RSE), `reminders.ts` (échéances), `fuel.ts`, `stats.ts`, `emptyKm.ts`, `allowances.ts` (frais), `weekSheet.ts` (feuille de semaine), `weekStops.ts`, `weekReplay.ts`, `replayCamera.ts`, `search.ts`.
 - Fenêtres en panneau : `src/lib/useSheet.ts` (`ref` sur `.modal-backdrop`, `handle` sur `.modal-header`, `close` à la place de `onClose`). Glissement : `src/lib/useSwipe.ts`.
 - `src/components/stats/` : à n'importer que depuis `StatsPage.tsx`. Options, Recherche, page LV, cartes et Statistiques sont chargées avec `lazy`.
-- `src/lib/share.ts` : partage ou téléchargement forcé d'un fichier (jamais d'ouverture dans un onglet). L'utilisateur installe l'appli avec Chrome (Firefox Android ne partage pas de fichiers).
+- `src/lib/share.ts` : enregistrement (téléchargement forcé) des PDF, images et vidéos, **jamais le menu de partage** ni d'ouverture dans un onglet. L'utilisateur installe l'appli avec Chrome.
 - Règles détaillées par thème dans `.claude/rules/` (chargées d'office quand on touche les fichiers concernés) : synchro, LV, repos, échéances, gasoil, statistiques et km à vide, frais, feuille de semaine, cartes et itinéraires, animation, interface, notifications.
 
 ## Choix déjà faits (ne pas reproposer sans raison nouvelle)

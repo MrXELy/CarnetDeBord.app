@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { monthWeeks, summarizeWeek, timeLabel, weekLabel } from '../lib/dates';
 import { updateSettings, useSettings } from '../lib/settings';
 import { useEvents } from '../lib/useEvents';
-import { shareFile } from '../lib/share';
+import { saveFile } from '../lib/share';
 import { useSheet } from '../lib/useSheet';
 import { generateWeekMap } from '../lib/weekMapGen';
 import { WEEK_COLORS, buildStops, dayKey, dayLegs, shortDay, stopsHash } from '../lib/weekStops';
@@ -157,15 +157,10 @@ export default function MonthMap({ month, onPickWeek, onEdit, onClose }: Props) 
         ],
         weeks.map((w) => w.color),
       );
-      await shareFile(blob, `carte-${month.toLowerCase().replace(' ', '-')}.png`, month);
+      saveFile(blob, `carte-${month.toLowerCase().replace(' ', '-')}.png`);
       setStatus({ state: 'idle' });
-    } catch (err) {
-      // Partage annulé par l'utilisateur : rien à signaler.
-      setStatus(
-        err instanceof DOMException && err.name === 'AbortError'
-          ? { state: 'idle' }
-          : { state: 'error', message: 'Image impossible à créer.' },
-      );
+    } catch {
+      setStatus({ state: 'error', message: 'Image impossible à créer.' });
     }
   }
 

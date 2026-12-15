@@ -1,6 +1,6 @@
-import { Clapperboard, LoaderCircle, Pause, Play, RotateCcw, Share2, X } from 'lucide-react';
+import { Clapperboard, LoaderCircle, Pause, Play, RotateCcw, Download, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { shareFile } from '../lib/share';
+import { saveFile } from '../lib/share';
 import { cameraAt, cameraTrack, OUTRO_SECONDS } from '../lib/replayCamera';
 import { drawReplayFrame, replayBox, replayLayout, type ReplayFormat } from '../lib/replayDraw';
 import { updateSettings, useSettings } from '../lib/settings';
@@ -162,16 +162,9 @@ export default function WeekReplay({ heading, title, fileName, when, stops, legs
     }
   }
 
-  /** Partage sur téléphone, téléchargement sur PC (geste séparé : la création prend trop longtemps pour partager). */
-  async function shareVideo(made: ReplayVideo) {
-    const name = `${fileName}-${fmt === 'vertical' ? 'verticale' : 'carree'}${made.extension}`;
-    try {
-      await shareFile(made.blob, name, title);
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setVideo({ state: 'error', message: 'Partage impossible : réessaie.' });
-      }
-    }
+  /** Enregistre la vidéo (téléchargement), après la création. */
+  function saveVideo(made: ReplayVideo) {
+    saveFile(made.blob, `${fileName}-${fmt === 'vertical' ? 'verticale' : 'carree'}${made.extension}`);
   }
 
   function toggle() {
@@ -230,7 +223,7 @@ export default function WeekReplay({ heading, title, fileName, when, stops, legs
                 />
               </div>
 
-              {/* Création de la vidéo : bouton, avancement, puis partage. */}
+              {/* Création de la vidéo : bouton, avancement, puis enregistrement. */}
               {video.state === 'busy' ? (
                 <div className="replay-making">
                   <p className="reading">
@@ -246,10 +239,10 @@ export default function WeekReplay({ heading, title, fileName, when, stops, legs
                 <button
                   type="button"
                   className="btn-primary btn-icon lv-add map-generate"
-                  onClick={() => shareVideo(video.video)}
+                  onClick={() => saveVideo(video.video)}
                 >
-                  <Share2 size={18} />
-                  Partager la vidéo (
+                  <Download size={18} />
+                  Enregistrer la vidéo (
                   {(video.video.blob.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo)
                 </button>
               ) : (

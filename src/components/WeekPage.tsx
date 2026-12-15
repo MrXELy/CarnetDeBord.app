@@ -13,7 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { euros, summarizeAllowances } from '../lib/allowances';
 import { durationLabel, groupWeek, summarizeDay, summarizeWeek, weekLabel, weekStart } from '../lib/dates';
-import { shareFile } from '../lib/share';
+import { saveFile } from '../lib/share';
 import { useEvents } from '../lib/useEvents';
 import { useSheet } from '../lib/useSheet';
 import { useSwipe } from '../lib/useSwipe';
@@ -193,7 +193,7 @@ export default function WeekPage(props: Props) {
   );
 }
 
-/** Feuille de semaine en PDF : partagée sur téléphone, téléchargée sur ordinateur ; `making` pendant la fabrication. */
+/** Feuille de semaine en PDF : enregistrée (téléchargée) ; `making` pendant la fabrication. */
 export function useWeekSheet(start: Date) {
   const { events, waybills, store, sheetSettings } = useEvents();
   // En cours de fabrication : bouton occupé, pas de double fabrication.
@@ -209,11 +209,9 @@ export function useWeekSheet(start: Date) {
       const sheets = buildWeekSheets(events, waybills, start, sheetSettings, store.allowances());
       const { week, monday } = sheets[0];
       const name = `feuille-semaine-${week}-${monday.getFullYear()}.pdf`;
-      await shareFile(weekSheetPdf(sheets), name, `Feuille de semaine ${week}`);
+      saveFile(weekSheetPdf(sheets), name);
     } catch (err) {
-      if (!(err instanceof Error && err.name === 'AbortError')) {
-        alert(`Feuille de semaine impossible : ${err instanceof Error ? err.message : String(err)}`);
-      }
+      alert(`Feuille de semaine impossible : ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setMaking(false);
     }

@@ -7,7 +7,7 @@ import { averageRate, formatRate, intervalKm, recentIntervals } from '../lib/fue
 import { monthUsage, photoStats } from '../lib/photos';
 import { nextDue, REMINDER_TYPES, reminderLevel, shortDelay } from '../lib/reminders';
 import { updateSettings, useSettings } from '../lib/settings';
-import { shareFile } from '../lib/share';
+import { saveFile } from '../lib/share';
 import { signOutAndClear, type SignOutStep } from '../lib/signOut';
 import { useEvents, useStore } from '../lib/useEvents';
 import { useSheet } from '../lib/useSheet';
@@ -177,7 +177,7 @@ export default function Settings({ onClose, section }: { onClose: () => void; se
                     className="options-box"
                     onClick={() => {
                       const json = JSON.stringify(demoSnapshot(store.getState()), null, 2);
-                      void shareFile(new Blob([json], { type: 'application/json' }), 'demo-events.json', 'Démo');
+                      saveFile(new Blob([json], { type: 'application/json' }), 'demo-events.json');
                     }}
                   >
                     <Download size={24} aria-hidden />
