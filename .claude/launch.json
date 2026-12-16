@@ -1,0 +1,54 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vite-http",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite"
+      ],
+      "env": {
+        "HTTP": "1"
+      },
+      "port": 5173
+    },
+    {
+      "name": "vite-https",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--host"
+      ],
+      "port": 5173,
+      "url": "https://localhost:5173"
+    },
+    {
+      "name": "vite-http-5174",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "env": {
+        "HTTP": "1"
+      },
+      "port": 5174
+    },
+    {
+      "name": "vite-https-5175",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--host",
+        "--port",
+        "5175",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5175,
+      "url": "https://localhost:5175"
+    }
+  ]
+}
