@@ -1,4 +1,4 @@
-import { parseISO } from 'date-fns';
+import { addDays, getISOWeekYear, parseISO } from 'date-fns';
 import { Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { weekLabel, weekStart } from '../lib/dates';
@@ -65,10 +65,16 @@ export default function WaybillsPage({ initialFilter, onClose }: Props) {
 
   // Regroupées par semaine (celle de leur chargement), la plus récente en premier comme la liste.
   const thisWeek = weekStart(new Date()).getTime();
+  // Année de la semaine (celle de son numéro), ajoutée au titre quand ce n'est pas l'année en cours.
+  const yearOf = (start: Date) => getISOWeekYear(addDays(start, 1));
+  const thisYear = yearOf(new Date(thisWeek));
   const weeks: [string, Waybill[]][] = [];
   for (const w of list) {
     const start = weekStart(parseISO(dateOf(w)));
-    const label = start.getTime() === thisWeek ? 'Cette semaine' : weekLabel(start);
+    const label =
+      start.getTime() === thisWeek
+        ? 'Cette semaine'
+        : weekLabel(start) + (yearOf(start) !== thisYear ? ` ${yearOf(start)}` : '');
     const last = weeks[weeks.length - 1];
     if (last?.[0] === label) last[1].push(w);
     else weeks.push([label, [w]]);
