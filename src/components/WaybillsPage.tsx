@@ -19,6 +19,8 @@ const FILTERS: { value: WaybillFilter; label: string }[] = [
   { value: 'toutes', label: 'Toutes' },
 ];
 
+const WEEKS_STEP = 2;
+
 interface Props {
   initialFilter: WaybillFilter;
   onClose: () => void;
@@ -30,6 +32,8 @@ export default function WaybillsPage({ initialFilter, onClose }: Props) {
   // Sens de l'animation au changement d'onglet : la liste glisse dans le sens du geste.
   const [slide, setSlide] = useState<'next' | 'prev' | 'fade'>('fade');
   const [query, setQuery] = useState('');
+  // « Toutes » : semaines affichées, 2 par 2 pour garder la liste courte (la recherche, elle, voit tout).
+  const [shownWeeks, setShownWeeks] = useState(WEEKS_STEP);
   const [editing, setEditing] = useState<Waybill | null>(null);
 
   const sheet = useSheet(onClose);
@@ -69,6 +73,8 @@ export default function WaybillsPage({ initialFilter, onClose }: Props) {
     if (last?.[0] === label) last[1].push(w);
     else weeks.push([label, [w]]);
   }
+
+  const visibleWeeks = filter === 'toutes' && !q ? weeks.slice(0, shownWeeks) : weeks;
 
   const count = (f: WaybillFilter) =>
     f === 'a_completer'
@@ -125,7 +131,7 @@ export default function WaybillsPage({ initialFilter, onClose }: Props) {
               </p>
             ) : (
               <div className={`lv-list slide-${slide}`} key={filter}>
-                {weeks.map(([label, items]) => (
+                {visibleWeeks.map(([label, items]) => (
                   <section key={label} className="lv-week">
                     <h3 className="lv-week-title">{label}</h3>
                     {items.map((w) => (
@@ -133,6 +139,11 @@ export default function WaybillsPage({ initialFilter, onClose }: Props) {
                     ))}
                   </section>
                 ))}
+                {visibleWeeks.length < weeks.length && (
+                  <button type="button" className="btn-secondary" onClick={() => setShownWeeks((n) => n + WEEKS_STEP)}>
+                    Afficher 2 semaines de plus
+                  </button>
+                )}
               </div>
             )}
           </div>

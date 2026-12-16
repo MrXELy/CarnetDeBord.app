@@ -2312,6 +2312,8 @@ button.st-kv-item:active { transform: scale(0.97); }
 
 /* Page des LV : regroupées par semaine */
 .lv-week { display: grid; gap: 8px; }
+/* Semaines hors de l'écran non dessinées : la liste reste fluide même très longue. */
+.lv-list .lv-week { content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .lv-week + .lv-week { margin-top: 10px; }
 .lv-week-title { margin: 4px 4px 0; font-size: 0.95rem; font-weight: 600; color: var(--muted); }
 
