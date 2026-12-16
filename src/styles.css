@@ -2583,3 +2583,21 @@ button.st-kv-item:active { transform: scale(0.97); }
 .step-place-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--tone-bg); color: var(--tone); }
 .step-notes { display: flex; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 18px; background: var(--glass); line-height: 1.35; white-space: pre-wrap; }
 .step-notes svg { flex: none; margin-top: 2px; color: var(--muted); }
+
+/* Fiche carburant : frise du dernier plein à cette étape. */
+.fuel-trail { grid-column: 1 / -1; gap: 8px; }
+.fuel-trail ol { list-style: none; margin: 0; padding: 0; }
+.fuel-trail li { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-left: 26px; }
+.fuel-trail li > div { display: grid; min-width: 0; }
+.fuel-trail li > b { white-space: nowrap; }
+.fuel-trail li::before { content: ''; position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; background: var(--tone); }
+.fuel-trail li.fuel-topup::before { background: none; border: 2px solid var(--tone); box-sizing: border-box; }
+.fuel-trail li.fuel-current::before { box-shadow: 0 0 0 4px var(--tone-bg); }
+.fuel-trail li.fuel-current > div > b { color: var(--tone); }
+.fuel-trail li:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 22px; bottom: -2px; width: 2px; background: #4a4e5c; }
+.fuel-trail li.fuel-gap { padding-block: 6px; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.fuel-trail li.fuel-gap::before { content: none; }
+.fuel-trail li.fuel-gap::after { top: 0; }
+.fuel-total { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 10px; border-top: 1px solid #353946; }
+.fuel-trail .fuel-total span { font-size: 0.95rem; }
+.fuel-total b { color: var(--tone); white-space: nowrap; }

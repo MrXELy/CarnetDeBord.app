@@ -8,6 +8,7 @@ import {
   isDoumenCity,
   isFullTank,
   recentIntervals,
+  sinceLastFull,
 } from './fuel';
 
 let n = 0;
@@ -216,5 +217,18 @@ describe('changement de camion', () => {
     ];
     expect(fuelIntervals(away(100_400))[0].problem).toBeNull();
     expect(fuelIntervals(away(100_700))[0].problem).toBe('camion changé entre les deux pleins');
+  });
+});
+
+describe('sinceLastFull', () => {
+  it('va du dernier plein du même tracteur à l’étape, compléments compris', () => {
+    const a = plein('2026-03-01T08:00', 100_000, 400);
+    const b = complement('2026-03-02T08:00', 100_700, 200);
+    const autre = complement('2026-03-02T09:00', 50_000, 100, { tractor_plate: 'BB-222-BB' });
+    const c = plein('2026-03-03T08:00', 101_400, 250);
+    const events = [c, autre, b, a];
+    expect(sinceLastFull(events, c).map((e) => e.id)).toEqual([a.id, b.id, c.id]);
+    expect(sinceLastFull(events, b).map((e) => e.id)).toEqual([a.id, b.id]);
+    expect(sinceLastFull(events, a)).toEqual([]);
   });
 });

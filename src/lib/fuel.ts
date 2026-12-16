@@ -58,6 +58,17 @@ const fuelLog = (events: TripEvent[]) =>
     .filter((e) => !e.deleted_at && e.type === 'carburant')
     .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
 
+/**
+ * Passages à la pompe du même tracteur, du dernier plein complet avant `e` jusqu'à `e` compris
+ * (frise de la fiche carburant). Vide s'il n'y a aucun plein complet avant.
+ */
+export function sinceLastFull(events: TripEvent[], e: TripEvent): TripEvent[] {
+  const log = fuelLog(events).filter((f) => plateKey(f.tractor_plate) === plateKey(e.tractor_plate));
+  const end = log.findIndex((f) => f.id === e.id);
+  for (let i = end - 1; i >= 0; i--) if (isFullTank(log[i])) return log.slice(i, end + 1);
+  return [];
+}
+
 /** Intervalles entre pleins complets, tracteur par tracteur, du plus ancien au plus récent. */
 export function fuelIntervals(events: TripEvent[]): FuelInterval[] {
   const byTractor = new Map<string, TripEvent[]>();
