@@ -43,7 +43,7 @@ React 19, Vite, TypeScript, vite-plugin-pwa, date-fns (locale fr), lucide-react,
 Détails et règles validées avec l'utilisateur dans le fichier de `.claude/rules/` indiqué.
 
 - **Chronologie Google abandonnée** (vrais trajets GPS) : pas d'API, export manuel seulement, recalage OSRM peu fiable.
-- **Kilométrage automatique** : pas de Bluetooth du chrono (appli native) ; on lit une photo de l'écran du chrono. Fichier `.ddd` : piste possible plus tard. → `lv.md`
+- **Kilométrage automatique** : on lit une photo de l'écran du chrono ; Bluetooth du chrono (BLE, Web Bluetooth) à l'étude → `chrono-bluetooth.md`. Fichier `.ddd` : piste possible plus tard. → `lv.md`
 - **Itinéraires** : Valhalla public (FOSSGIS), profil voiture, OSRM en secours ; calculés une seule fois puis enregistrés ; tronçon par tronçon, le plus proche des km du compteur ; choix manuel, villes et points de passage. → `cartes.md`
 - **Lecture des LV** : Haiku par défaut, Opus en « mode fiable » ; limites 2/photo, 30/jour, 300/mois ; remarques courtes puis informations. → `lv.md`
 - **Consommation** : jamais litres ÷ km d'une même semaine ; Doumen = plein complet, AS24 et DKV = compléments. → `gasoil.md`
