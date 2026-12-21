@@ -148,6 +148,16 @@ export function asciiOrNull(bytes: Uint8Array): string | null {
   return String.fromCharCode(...Array.from(bytes, (b) => (b >= 0x20 && b < 0x7f ? b : 0x2e))).trim();
 }
 
+// Identifiant du kilométrage (HighResolutionTotalVehicleDistance), trouvé sur un DTCO 4.1.
+export const DID_ODOMETER = 0xf912;
+
+// Kilométrage : 4 octets gros-boutistes, par pas de 5 m. null si la longueur ne convient pas.
+export function decodeOdometer(bytes: Uint8Array): number | null {
+  if (bytes.length !== 4) return null;
+  const raw = ((bytes[0] << 24) >>> 0) + (bytes[1] << 16) + (bytes[2] << 8) + bytes[3];
+  return (raw * 5) / 1000;
+}
+
 // Pistes pour reconnaître le kilométrage : entier non signé (gros-boutiste) avec plusieurs échelles.
 // HighResolutionTotalVehicleDistance est en général compté par pas de 5 m (comme en J1939).
 export function odometerGuesses(bytes: Uint8Array): { label: string; km: number }[] {

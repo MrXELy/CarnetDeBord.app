@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PacketAssembler,
   asciiOrNull,
+  decodeOdometer,
   odometerGuesses,
   parseHex,
   parseUdsResponse,
@@ -75,5 +76,10 @@ describe('aide à la lecture', () => {
     expect(km).toBeCloseTo(123456.7, 1);
     expect(plausibleKm(km)).toBe(true);
     expect(odometerGuesses(parseHex('01')!)).toEqual([]);
+  });
+  it('kilométrage F912 : 4 octets par pas de 5 m', () => {
+    expect(decodeOdometer(parseHex('01 78 C2 8C')!)).toBeCloseTo(123456.7, 3);
+    expect(decodeOdometer(parseHex('FF FF FF FF')!)).toBeCloseTo(21474836.475, 3);
+    expect(decodeOdometer(parseHex('01 78 C2')!)).toBeNull();
   });
 });

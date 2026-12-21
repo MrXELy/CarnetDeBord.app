@@ -22,6 +22,7 @@ export const QUIET_MS = 400;
 type Log = (text: string) => void;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const filters = [{ namePrefix: 'DTCO' }];
 
 export class TachoLink {
   private fifo?: BluetoothRemoteGATTCharacteristic;
@@ -51,10 +52,23 @@ export class TachoLink {
   }
 
   // Choix de l'appareil : fenêtre de Chrome, filtrée sur les noms « DTCO… ».
+  // Chrono déjà autorisé pour ce site (sans la fenêtre de choix) : navigator.bluetooth.getDevices(),
+  // disponible seulement si Chrome garde les autorisations Bluetooth. null sinon.
+  static async remembered(log: Log): Promise<TachoLink | null> {
+    if (!navigator.bluetooth?.getDevices) {
+      log('getDevices() indisponible dans ce Chrome : la fenêtre de choix sera nécessaire');
+      return null;
+    }
+    const devices = await navigator.bluetooth.getDevices();
+    const device = devices.find((d) => d.name?.startsWith('DTCO'));
+    log(device ? `Chrono déjà autorisé : ${device.name}` : 'Aucun chrono déjà autorisé');
+    return device ? new TachoLink(device, log) : null;
+  }
+
   static async pick(log: Log): Promise<TachoLink> {
     if (!navigator.bluetooth) throw new Error('Web Bluetooth indisponible : utilise Chrome (Android ou Mac) en https.');
     const device = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'DTCO' }, { services: [TACHO_UUID.diagService] }],
+      filters: [...filters, { services: [TACHO_UUID.diagService] }],
       optionalServices: [TACHO_UUID.diagService, TACHO_UUID.downloadService],
     });
     log(`Appareil choisi : ${device.name ?? '(sans nom)'}`);
@@ -62,32 +76,41 @@ export class TachoLink {
   }
 
   // Connexion, abonnement (déclenche l'appairage si besoin), puis échange des crédits.
+  // Appareil déjà appairé (schéma « bonded » de la spec CORTE) : le chrono attend nos crédits juste après
+  // la connexion et coupe au bout d'environ 1 s sans eux. On les envoie donc dès les indications actives,
+  // sans pause, et on les renvoie si le chrono ne répond pas.
   async open(initialCredits = 1): Promise<void> {
     const gatt = this.device.gatt;
     if (!gatt) throw new Error('Pas de GATT sur cet appareil');
     this.reset();
-    this.log('Connexion…');
+    const t0 = Date.now();
+    const step = (text: string) => this.log(`[+${Date.now() - t0} ms] ${text}`);
+    step('Connexion…');
     await gatt.connect();
-    this.log('Connecté. Recherche du service Diagnostics…');
+    step('Connecté. Recherche du service Diagnostics…');
     const service = await gatt.getPrimaryService(TACHO_UUID.diagService);
     this.credits = await service.getCharacteristic(TACHO_UUID.diagCredits);
     this.fifo = await service.getCharacteristic(TACHO_UUID.diagFifo);
+    // Mêmes fonctions à chaque ouverture : retirées puis remises, pour ne jamais compter deux fois.
+    this.credits.removeEventListener('characteristicvaluechanged', this.onCredits);
+    this.fifo.removeEventListener('characteristicvaluechanged', this.onFifo);
     this.credits.addEventListener('characteristicvaluechanged', this.onCredits);
     this.fifo.addEventListener('characteristicvaluechanged', this.onFifo);
-    // L'activation des indications demande une liaison chiffrée : Android lance l'appairage ici si besoin
+    // L'activation des indications demande une liaison chiffrée : l'appairage se lance ici si besoin
     // (code à 6 chiffres à comparer avec l'écran du chrono).
-    this.log('Activation des indications (Credits puis FIFO)…');
+    step('Activation des indications (Credits puis FIFO)…');
     await this.credits.startNotifications();
     await this.fifo.startNotifications();
-    this.log('Indications actives. Pause de 1,5 s…');
-    await sleep(1500);
-    await this.grant(initialCredits);
-    this.log('En attente des crédits du chrono…');
-    if (!(await this.waitFor(() => this.txCredits > 0 || this.refused, 5000))) {
-      throw new Error('Le chrono n’a pas envoyé de crédits (pas de réponse en 5 s)');
+    step('Indications actives');
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await this.grant(initialCredits);
+      if (await this.waitFor(() => this.txCredits > 0 || this.refused || !this.connected, 700)) break;
+      step(`Pas de crédits du chrono (essai ${attempt})`);
     }
+    if (!this.connected) throw new Error('Le chrono a coupé pendant l’ouverture');
     if (this.refused) throw new Error('Le chrono refuse la connexion (crédits 0xFF)');
-    this.log(`✅ Port série ouvert, le chrono accorde ${this.txCredits} crédit(s)`);
+    if (this.txCredits === 0) throw new Error('Le chrono n’a pas envoyé de crédits');
+    step(`✅ Port série ouvert, le chrono accorde ${this.txCredits} crédit(s)`);
   }
 
   // Envoie une requête UDS et attend la réponse (la réponse « patientez » 0x78 prolonge l'attente jusqu'à 2 min).

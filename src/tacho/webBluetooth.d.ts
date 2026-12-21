@@ -31,6 +31,8 @@ interface BluetoothDevice extends EventTarget {
 
 interface Bluetooth {
   getAvailability(): Promise<boolean>;
+  // Absent si Chrome ne garde pas les autorisations Bluetooth entre deux visites.
+  getDevices?(): Promise<BluetoothDevice[]>;
   requestDevice(options: {
     filters?: { namePrefix?: string; services?: string[] }[];
     optionalServices?: string[];

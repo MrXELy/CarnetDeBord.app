@@ -2,7 +2,9 @@
 // Connexion au service Diagnostics de l'interface ITS, lecture d'identifiants UDS, recherche du kilométrage.
 
 import {
+  DID_ODOMETER,
   asciiOrNull,
+  decodeOdometer,
   nrcLabel,
   odometerGuesses,
   parseHex,
@@ -18,8 +20,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const logBox = $<HTMLDivElement>('log');
 const status = $<HTMLDivElement>('status');
 const results = $<HTMLDivElement>('results');
-const actionButtons = ['disconnect', 'vin', 'scan', 'send'].map((id) => $<HTMLButtonElement>(id));
+const actionButtons = ['disconnect', 'km', 'scan', 'send'].map((id) => $<HTMLButtonElement>(id));
 const connectButton = $<HTMLButtonElement>('connect');
+const pickButton = $<HTMLButtonElement>('pick');
 const scanButton = $<HTMLButtonElement>('scan');
 
 let link: TachoLink | null = null;
@@ -53,8 +56,9 @@ function setStatus(text: string) {
 function refresh() {
   const ready = !!link?.connected;
   connectButton.disabled = busy;
+  pickButton.disabled = busy;
   for (const b of actionButtons) b.disabled = !ready || (busy && !(b === scanButton && scanning));
-  scanButton.textContent = scanning ? 'Arrêter la recherche' : 'Chercher le km (F900–F9FF)';
+  scanButton.textContent = scanning ? 'Arrêter la recherche' : 'Chercher (F900–F9FF)';
 }
 
 // Lance une action en bloquant les boutons, et écrit l'erreur éventuelle dans le journal.
@@ -96,18 +100,29 @@ function addResult(did: number, data: Uint8Array) {
   results.append(div);
 }
 
-connectButton.onclick = () =>
-  run(async () => {
+// Ouvre la liaison avec le chrono donné (ou déjà connu), en suivant ses déconnexions.
+async function openLink(next: TachoLink) {
+  if (link !== next) {
     if (link?.connected) await link.close();
-    link = await TachoLink.pick(log);
-    link.device.addEventListener('gattserverdisconnected', () => {
+    link = next;
+    next.device.addEventListener('gattserverdisconnected', () => {
       setStatus('Déconnecté');
       refresh();
     });
-    setStatus('Connexion en cours… (accepter le code à 6 chiffres s’il apparaît)');
-    await link.open();
-    setStatus(`Connecté à ${link.device.name ?? 'chrono'}`);
+  }
+  setStatus('Connexion en cours… (accepter le code à 6 chiffres s’il apparaît)');
+  await next.open();
+  setStatus(`Connecté à ${next.device.name ?? 'chrono'}`);
+}
+
+// « Connecter » : le chrono déjà choisi (ou autorisé lors d'une visite précédente), sinon la fenêtre de choix.
+connectButton.onclick = () =>
+  run(async () => {
+    if (link?.connected) await link.close();
+    await openLink(link ?? (await TachoLink.remembered(log)) ?? (await TachoLink.pick(log)));
   });
+
+pickButton.onclick = () => run(async () => openLink(await TachoLink.pick(log)));
 
 $<HTMLButtonElement>('disconnect').onclick = () =>
   run(async () => {
@@ -115,12 +130,13 @@ $<HTMLButtonElement>('disconnect').onclick = () =>
     setStatus('Déconnecté');
   });
 
-$<HTMLButtonElement>('vin').onclick = () =>
+$<HTMLButtonElement>('km').onclick = () =>
   run(async () => {
-    const { data, text } = await readDid(0xf905);
-    log(text);
-    setStatus(text);
-    if (data) addResult(0xf905, data);
+    const { data, text } = await readDid(DID_ODOMETER);
+    const km = data && decodeOdometer(data);
+    const shown = km != null ? `Kilométrage : ${km.toLocaleString('fr-FR', { maximumFractionDigits: 3 })} km` : text;
+    log(shown);
+    setStatus(shown);
   });
 
 scanButton.onclick = () => {
@@ -186,5 +202,6 @@ $<HTMLButtonElement>('clear').onclick = () => {
 if (!navigator.bluetooth) {
   setStatus('Web Bluetooth indisponible : ouvrir cette page dans Chrome (Android ou Mac), en https.');
   connectButton.disabled = true;
+  pickButton.disabled = true;
 }
 log(`Page prête. ${navigator.userAgent}`);

@@ -57,6 +57,14 @@ Port série simulé (modèle u-blox) : deux services, chacun avec une caractéri
 - `F917` et `F932` : refus « conditions non remplies » (0x22).
 - La liaison a été coupée par le chrono après environ 4 min 30 de lectures continues (à `F9BC`) : pour l'appli, se connecter, lire `F912`, se déconnecter.
 
+## Reconnexion d'un appareil déjà appairé
+
+- Constaté : après une coupure par le chrono, impossible de se reconnecter sans dissocier puis réassocier l'appareil.
+- Spec CORTE, schéma « bonded » (figure 4) : appareil déjà appairé → **aucune découverte ni écriture d'indications côté chrono : la centrale écrit tout de suite ses crédits** après la connexion. nRF Connect (journal du 21/12) : connexion chiffrée avec la clé enregistrée, puis coupure par le chrono 0,8 s plus tard sans rien recevoir.
+- Hypothèse : le chrono coupe s'il ne reçoit pas de crédits dans la seconde. → la page envoie ses crédits dès que les indications sont actives (plus de pause de 1,5 s) et les renvoie toutes les 0,7 s (4 essais) ; le journal affiche le temps écoulé depuis la connexion à chaque étape. À vérifier.
+- Fermer proprement : crédits `0xFF` (le chrono répond `0xFF`) avant de couper le Bluetooth.
+- `navigator.bluetooth.getDevices()` (si Chrome garde les autorisations) : retrouve le chrono déjà autorisé sans la fenêtre de choix.
+
 ## Page de test (développement seulement)
 
-`tacho.html` à la racine (absente du build, qui ne prend que `index.html`) : `https://<adresse>:5173/CarnetDeBord.app/tacho.html` avec `npx vite --host`, dans Chrome. Code : `src/tacho/` (liaison Web Bluetooth `tachoLink.ts`, types `webBluetooth.d.ts`), calculs purs testés dans `src/lib/tachoProtocol.ts`. Boutons : connecter (indications Credits puis FIFO, pause 1,5 s, 1 crédit, attente des crédits du chrono), lire le VIN (`22 F9 05`), chercher le km (lit `F900` à `F9FF` et repère les valeurs qui ressemblent à un kilométrage), requête libre en hexa, copier le journal. La recherche reprend là où elle s'est arrêtée après une coupure (un identifiant qui fait couper deux fois est sauté).
+`tacho.html` à la racine (absente du build, qui ne prend que `index.html`) : `https://<adresse>:5173/CarnetDeBord.app/tacho.html` avec `npx vite --host`, dans Chrome. Code : `src/tacho/` (liaison Web Bluetooth `tachoLink.ts`, types `webBluetooth.d.ts`), calculs purs testés dans `src/lib/tachoProtocol.ts`. Boutons : connecter (le chrono déjà choisi ou autorisé, sinon la fenêtre de choix ; indications Credits puis FIFO, crédits aussitôt), choisir l'appareil (force la fenêtre), lire le km (`22 F9 12`), chercher le km (lit `F900` à `F9FF` et repère les valeurs qui ressemblent à un kilométrage), requête libre en hexa, copier le journal. La recherche reprend là où elle s'est arrêtée après une coupure (un identifiant qui fait couper deux fois est sauté).
