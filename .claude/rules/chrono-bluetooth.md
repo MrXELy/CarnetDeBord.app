@@ -48,6 +48,15 @@ Port série simulé (modèle u-blox) : deux services, chacun avec une caractéri
 - `22 F9 05` → `62 F9 05 00` : sur ce DTCO 4.1, `F905` n'est **pas** le VIN (1 octet). `22 F9 00` → `7F 22 31` (identifiant inconnu).
 - **Le chrono coupe la liaison si la requête suivante arrive tout de suite** (envoyée 2 ms après sa réponse : coupure 150 ms plus tard). Des requêtes espacées de plusieurs secondes passent. → pause `QUIET_MS` (400 ms sans échange) avant chaque requête.
 
+## Identifiants lus sur le DTCO 4.1 (recherche F900–F9BB, 21/12/2026)
+
+- **`F912` = kilométrage** (`HighResolutionTotalVehicleDistance`) : 4 octets, entier gros-boutiste, **pas de 5 m** → km = valeur × 5 / 1000. Vérifié : valeur identique au km affiché par le chrono (au mètre près). `F913` renvoie la même valeur.
+- `F90B` = date et heure (format J1939) : secondes × 4, minutes, heures, mois, jour × 4 (0,25 jour par pas), année − 1985, décalage local en minutes + 125, en heures + 125. Concorde avec l'heure de la lecture.
+- `F918` et `F91D` : coefficient k (impulsions/km) probable ; `F91C` : circonférence des pneus en 1/8 mm ; `F921` : dimension des pneus (texte) ; `F92C` : vitesse autorisée en 1/256 km/h (90).
+- **Données personnelles** renvoyées sans accord particulier : `F916` (numéro de carte conducteur), `F931` (nom et prénom du titulaire de la carte), `F97E` (immatriculation). Ne jamais les recopier dans le dépôt (tests compris) ni les enregistrer sans besoin.
+- `F917` et `F932` : refus « conditions non remplies » (0x22).
+- La liaison a été coupée par le chrono après environ 4 min 30 de lectures continues (à `F9BC`) : pour l'appli, se connecter, lire `F912`, se déconnecter.
+
 ## Page de test (développement seulement)
 
 `tacho.html` à la racine (absente du build, qui ne prend que `index.html`) : `https://<adresse>:5173/CarnetDeBord.app/tacho.html` avec `npx vite --host`, dans Chrome. Code : `src/tacho/` (liaison Web Bluetooth `tachoLink.ts`, types `webBluetooth.d.ts`), calculs purs testés dans `src/lib/tachoProtocol.ts`. Boutons : connecter (indications Credits puis FIFO, pause 1,5 s, 1 crédit, attente des crédits du chrono), lire le VIN (`22 F9 05`), chercher le km (lit `F900` à `F9FF` et repère les valeurs qui ressemblent à un kilométrage), requête libre en hexa, copier le journal. La recherche reprend là où elle s'est arrêtée après une coupure (un identifiant qui fait couper deux fois est sauté).
