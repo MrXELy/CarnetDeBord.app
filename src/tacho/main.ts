@@ -132,7 +132,7 @@ pickButton.onclick = () => run(async () => openLink(await TachoLink.pick(log)));
 
 $<HTMLButtonElement>('disconnect').onclick = () =>
   run(async () => {
-    await link?.close();
+    await link?.close(!$<HTMLInputElement>('noClose').checked);
     setStatus('Déconnecté');
   });
 

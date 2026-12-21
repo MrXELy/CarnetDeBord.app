@@ -151,10 +151,11 @@ export class TachoLink {
   }
 
   // Fermeture propre (spec CORTE) : crédits 0xFF, attendre que le chrono réponde 0xFF, puis couper le Bluetooth.
-  async close(): Promise<void> {
+  // sendClose = false : couper le Bluetooth sans prévenir le chrono (essai pour la reconnexion).
+  async close(sendClose = true): Promise<void> {
     this.closing = true;
     try {
-      if (this.connected && this.credits) {
+      if (sendClose && this.connected && this.credits) {
         this.refused = false;
         await this.write(this.credits, new Uint8Array([CREDITS_CLOSE]), 'Credits');
         const answered = await this.waitFor(() => this.refused || !this.connected, 2000);
