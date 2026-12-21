@@ -31,6 +31,8 @@ export class TachoLink {
   // Heure du dernier échange (indication reçue ou écriture), pour laisser souffler le chrono.
   private lastActivity = 0;
   private refused = false;
+  // Déconnexion demandée par nous : ne pas l'attribuer au chrono dans le journal.
+  private closing = false;
   private assembler = new PacketAssembler();
   private messages: Uint8Array[] = [];
   private wake?: () => void;
@@ -42,7 +44,7 @@ export class TachoLink {
     private log: Log,
   ) {
     device.addEventListener('gattserverdisconnected', () => {
-      this.log('⛔ Déconnecté par le chrono (ou hors de portée)');
+      if (!this.closing) this.log('⛔ Déconnecté par le chrono (ou hors de portée)');
       this.notify();
     });
   }
@@ -79,7 +81,8 @@ export class TachoLink {
   // Appareil déjà appairé (schéma « bonded » de la spec CORTE) : le chrono attend nos crédits juste après
   // la connexion et coupe au bout d'environ 1 s sans eux. On les envoie donc dès les indications actives,
   // sans pause, et on les renvoie si le chrono ne répond pas.
-  async open(initialCredits = 1): Promise<void> {
+  // creditsFirst : crédits écrits dès les caractéristiques trouvées, avant l'abonnement (schéma « bonded »).
+  async open(creditsFirst = false, initialCredits = 1): Promise<void> {
     const gatt = this.device.gatt;
     if (!gatt) throw new Error('Pas de GATT sur cet appareil');
     this.reset();
@@ -96,6 +99,10 @@ export class TachoLink {
     this.fifo.removeEventListener('characteristicvaluechanged', this.onFifo);
     this.credits.addEventListener('characteristicvaluechanged', this.onCredits);
     this.fifo.addEventListener('characteristicvaluechanged', this.onFifo);
+    if (creditsFirst) {
+      step('Crédits envoyés avant l’abonnement');
+      await this.grant(initialCredits);
+    }
     // L'activation des indications demande une liaison chiffrée : l'appairage se lance ici si besoin
     // (code à 6 chiffres à comparer avec l'écran du chrono).
     step('Activation des indications (Credits puis FIFO)…');
@@ -103,7 +110,7 @@ export class TachoLink {
     await this.fifo.startNotifications();
     step('Indications actives');
     for (let attempt = 1; attempt <= 4; attempt++) {
-      await this.grant(initialCredits);
+      if (!(creditsFirst && attempt === 1)) await this.grant(initialCredits);
       if (await this.waitFor(() => this.txCredits > 0 || this.refused || !this.connected, 700)) break;
       step(`Pas de crédits du chrono (essai ${attempt})`);
     }
@@ -131,17 +138,23 @@ export class TachoLink {
     }
   }
 
-  // Ferme le port série (crédits 0xFF) puis la connexion Bluetooth.
+  // Fermeture propre (spec CORTE) : crédits 0xFF, attendre que le chrono réponde 0xFF, puis couper le Bluetooth.
   async close(): Promise<void> {
-    if (this.connected && this.credits) {
-      try {
+    this.closing = true;
+    try {
+      if (this.connected && this.credits) {
+        this.refused = false;
         await this.write(this.credits, new Uint8Array([CREDITS_CLOSE]), 'Credits');
-      } catch {
-        // déjà fermé
+        const answered = await this.waitFor(() => this.refused || !this.connected, 2000);
+        if (!this.connected) this.log('Le chrono a coupé de lui-même après la fermeture');
+        else this.log(answered ? 'Le chrono a confirmé la fermeture (0xFF)' : 'Pas de confirmation du chrono en 2 s');
       }
+    } catch (err) {
+      this.log(`Fermeture : ${(err as Error).message}`);
     }
     this.device.gatt?.disconnect();
     this.log('Déconnecté');
+    this.closing = false;
   }
 
   private async send(data: Uint8Array) {
@@ -207,6 +220,7 @@ export class TachoLink {
   private reset() {
     this.txCredits = 0;
     this.refused = false;
+    this.closing = false;
     this.messages = [];
     this.assembler.reset();
   }

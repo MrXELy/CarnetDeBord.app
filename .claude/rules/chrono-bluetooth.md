@@ -62,7 +62,8 @@ Port série simulé (modèle u-blox) : deux services, chacun avec une caractéri
 - Constaté : après une coupure par le chrono, impossible de se reconnecter sans dissocier puis réassocier l'appareil.
 - Spec CORTE, schéma « bonded » (figure 4) : appareil déjà appairé → **aucune découverte ni écriture d'indications côté chrono : la centrale écrit tout de suite ses crédits** après la connexion. nRF Connect (journal du 21/12) : connexion chiffrée avec la clé enregistrée, puis coupure par le chrono 0,8 s plus tard sans rien recevoir.
 - Hypothèse : le chrono coupe s'il ne reçoit pas de crédits dans la seconde. → la page envoie ses crédits dès que les indications sont actives (plus de pause de 1,5 s) et les renvoie toutes les 0,7 s (4 essais) ; le journal affiche le temps écoulé depuis la connexion à chaque étape. À vérifier.
-- Fermer proprement : crédits `0xFF` (le chrono répond `0xFF`) avant de couper le Bluetooth.
+- Test du 21/12 (Chrome Mac) : 1re connexion après appairage neuf OK (appairage ≈ 13 s, km lu). « Déconnecter » envoyait `0xFF` et coupait dans la même milliseconde. Reconnexion sans dissocier : indications actives à +1,6 s (abonnement ≈ 660 ms), crédits envoyés, **coupure par le chrono 62 ms après les crédits**.
+- Pistes en test : (1) fermeture propre : envoyer `0xFF` puis **attendre la réponse `0xFF` du chrono** (2 s au plus) avant de couper le Bluetooth ; (2) case « Crédits avant l'abonnement » : crédits écrits dès les caractéristiques trouvées, comme dans le schéma « bonded ».
 - `navigator.bluetooth.getDevices()` (si Chrome garde les autorisations) : retrouve le chrono déjà autorisé sans la fenêtre de choix.
 
 ## Page de test (développement seulement)

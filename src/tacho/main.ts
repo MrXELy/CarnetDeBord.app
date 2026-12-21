@@ -111,7 +111,7 @@ async function openLink(next: TachoLink) {
     });
   }
   setStatus('Connexion en cours… (accepter le code à 6 chiffres s’il apparaît)');
-  await next.open();
+  await next.open($<HTMLInputElement>('creditsFirst').checked);
   setStatus(`Connecté à ${next.device.name ?? 'chrono'}`);
 }
 
