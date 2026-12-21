@@ -24,6 +24,16 @@ type Log = (text: string) => void;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const filters = [{ namePrefix: 'DTCO' }];
 
+// Une étape GATT qui ne répond pas fait échouer l'ouverture au lieu de bloquer la page indéfiniment.
+function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${what} : pas de réponse en ${ms / 1000} s`)), ms),
+    ),
+  ]);
+}
+
 export class TachoLink {
   private fifo?: BluetoothRemoteGATTCharacteristic;
   private credits?: BluetoothRemoteGATTCharacteristic;
@@ -88,12 +98,13 @@ export class TachoLink {
     this.reset();
     const t0 = Date.now();
     const step = (text: string) => this.log(`[+${Date.now() - t0} ms] ${text}`);
-    step('Connexion…');
-    await gatt.connect();
+    step(`Connexion à ${this.device.name ?? '?'} (identifiant Chrome ${this.device.id})…`);
+    await within(gatt.connect(), 15000, 'Connexion');
     step('Connecté. Recherche du service Diagnostics…');
-    const service = await gatt.getPrimaryService(TACHO_UUID.diagService);
-    this.credits = await service.getCharacteristic(TACHO_UUID.diagCredits);
-    this.fifo = await service.getCharacteristic(TACHO_UUID.diagFifo);
+    const service = await within(gatt.getPrimaryService(TACHO_UUID.diagService), 10000, 'Recherche du service');
+    this.credits = await within(service.getCharacteristic(TACHO_UUID.diagCredits), 5000, 'Caractéristique Credits');
+    this.fifo = await within(service.getCharacteristic(TACHO_UUID.diagFifo), 5000, 'Caractéristique FIFO');
+    step('Caractéristiques trouvées');
     // Mêmes fonctions à chaque ouverture : retirées puis remises, pour ne jamais compter deux fois.
     this.credits.removeEventListener('characteristicvaluechanged', this.onCredits);
     this.fifo.removeEventListener('characteristicvaluechanged', this.onFifo);
@@ -106,8 +117,9 @@ export class TachoLink {
     // L'activation des indications demande une liaison chiffrée : l'appairage se lance ici si besoin
     // (code à 6 chiffres à comparer avec l'écran du chrono).
     step('Activation des indications (Credits puis FIFO)…');
-    await this.credits.startNotifications();
-    await this.fifo.startNotifications();
+    // Long délai : l'appairage (comparaison du code à 6 chiffres) se fait pendant cette étape.
+    await within(this.credits.startNotifications(), 60000, 'Abonnement Credits');
+    await within(this.fifo.startNotifications(), 15000, 'Abonnement FIFO');
     step('Indications actives');
     for (let attempt = 1; attempt <= 4; attempt++) {
       if (!(creditsFirst && attempt === 1)) await this.grant(initialCredits);

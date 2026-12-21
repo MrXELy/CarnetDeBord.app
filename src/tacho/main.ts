@@ -111,7 +111,13 @@ async function openLink(next: TachoLink) {
     });
   }
   setStatus('Connexion en cours… (accepter le code à 6 chiffres s’il apparaît)');
-  await next.open($<HTMLInputElement>('creditsFirst').checked);
+  try {
+    await next.open($<HTMLInputElement>('creditsFirst').checked);
+  } catch (err) {
+    // Ouverture ratée ou bloquée : couper la liaison Bluetooth pour pouvoir réessayer proprement.
+    if (next.connected) next.device.gatt?.disconnect();
+    throw err;
+  }
   setStatus(`Connecté à ${next.device.name ?? 'chrono'}`);
 }
 
