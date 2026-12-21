@@ -1,5 +1,5 @@
 ---
-paths: ["src/lib/tacho*.ts", "src/lib/odometer.ts", "src/components/Tacho*.tsx"]
+paths: ["src/lib/tacho*.ts", "src/tacho/**", "tacho.html", "src/lib/odometer.ts", "src/components/Tacho*.tsx"]
 ---
 
 # Chronotachygraphe en Bluetooth (interface ITS) — à l'étude
@@ -35,7 +35,12 @@ Port série simulé (modèle u-blox) : deux services, chacun avec une caractéri
 - Retour d'un développeur tiers (projet TachoTimeEU, DTCO 4.1a, non vérifié) : `F905` lu avec succès (VIN), écriture « avec réponse » refusée (utiliser *write without response*), attendre ~1,5 s après l'activation des indications, 1 crédit à l'ouverture puis 1 par paquet reçu.
 - Les données personnelles (activités…) demandent l'accord du conducteur dans le menu du chrono ; les données « temps réel » non.
 
-## Prochaines étapes
+## Premier test avec nRF Connect (21/12/2026)
 
-1. nRF Connect sur Android : vérifier que `DTCO-…` annonce ces deux services.
-2. Page de test (développement seulement) : connexion Web Bluetooth, appairage, lecture du VIN puis recherche de l'identifiant du kilométrage.
+- Le DTCO 4.1 de l'utilisateur **a bien l'interface ITS** : « LE only », visible (LE General Discoverable), les deux services et leurs 4 caractéristiques exactement comme dans la spec, propriétés **Indicate + Write Without Response** seulement.
+- Appairage lancé par le chrono dès l'activation des indications : Android demande d'abord « Associer ? » puis le code à 6 chiffres. Côté téléphone l'appairage réussit (BONDED, chiffrement AES), mais **le chrono affiche « échec »** et coupe la liaison environ 1 s après (status 19, coupé par le chrono). À la reconnexion suivante, le chiffrement repart avec la clé enregistrée, puis nouvelle coupure environ 1 s après.
+- Hypothèse : nRF Connect n'écrit pas les descripteurs d'indication et n'envoie pas de crédits ; le chrono attend peut-être l'ouverture du port série (indications + crédits) juste après l'appairage. À vérifier avec la page de test, qui le fait tout de suite. Autres pistes : carte conducteur insérée, accord ITS dans le menu du chrono.
+
+## Page de test (développement seulement)
+
+`tacho.html` à la racine (absente du build, qui ne prend que `index.html`) : `https://<adresse>:5173/CarnetDeBord.app/tacho.html` avec `npx vite --host`, dans Chrome. Code : `src/tacho/` (liaison Web Bluetooth `tachoLink.ts`, types `webBluetooth.d.ts`), calculs purs testés dans `src/lib/tachoProtocol.ts`. Boutons : connecter (indications Credits puis FIFO, pause 1,5 s, 1 crédit, attente des crédits du chrono), lire le VIN (`22 F9 05`), chercher le km (lit `F900` à `F9FF` et repère les valeurs qui ressemblent à un kilométrage), requête libre en hexa, copier le journal.

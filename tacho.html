@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1a1c22" />
+    <title>Test chrono Bluetooth</title>
+    <!-- Page de test du serveur de développement seulement : absente de la version en ligne (build = index.html). -->
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #1a1c22;
+        color: #e8e9ec;
+        font:
+          16px/1.4 system-ui,
+          sans-serif;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      p.hint {
+        color: #9aa0ab;
+        margin: 0 0 16px;
+        font-size: 14px;
+      }
+      .buttons {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      button {
+        padding: 14px 10px;
+        border: 0;
+        border-radius: 12px;
+        background: #2b2f38;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+      }
+      button.main {
+        background: #2f6fed;
+      }
+      button:disabled {
+        opacity: 0.4;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid #3a3f4a;
+        background: #22252d;
+        color: inherit;
+        font:
+          16px ui-monospace,
+          monospace;
+      }
+      #status {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #22252d;
+        margin-bottom: 12px;
+      }
+      #results div {
+        padding: 8px 12px;
+        margin-bottom: 6px;
+        border-radius: 10px;
+        background: #22252d;
+        font:
+          14px ui-monospace,
+          monospace;
+        word-break: break-all;
+      }
+      #results div.km {
+        outline: 2px solid #3fb950;
+      }
+      #log {
+        white-space: pre-wrap;
+        word-break: break-all;
+        font:
+          12px/1.35 ui-monospace,
+          monospace;
+        color: #b9bec8;
+        background: #111317;
+        padding: 10px;
+        border-radius: 12px;
+        max-height: 55vh;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Test chrono Bluetooth</h1>
+    <p class="hint">
+      Contact mis, VDO Fleet et nRF Connect fermés. Code à 6 chiffres : accepter sur le téléphone et sur le chrono.
+    </p>
+    <div id="status">Pas connecté</div>
+    <div class="buttons">
+      <button id="connect" class="main">Connecter</button>
+      <button id="disconnect" disabled>Déconnecter</button>
+      <button id="vin" disabled>Lire le VIN (F905)</button>
+      <button id="scan" disabled>Chercher le km (F900–F9FF)</button>
+    </div>
+    <div class="row">
+      <input id="raw" placeholder="Requête en hexa, ex. 22 F9 05" autocomplete="off" />
+      <button id="send" disabled>Envoyer</button>
+    </div>
+    <div id="results"></div>
+    <div class="row">
+      <button id="copy">Copier le journal</button>
+      <button id="clear">Effacer</button>
+    </div>
+    <div id="log"></div>
+    <script type="module" src="/src/tacho/main.ts"></script>
+  </body>
+</html>
