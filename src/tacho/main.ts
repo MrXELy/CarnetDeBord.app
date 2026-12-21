@@ -26,6 +26,18 @@ let link: TachoLink | null = null;
 let busy = false;
 let scanning = false;
 let stopScan = false;
+// Prochain identifiant à lire : la recherche reprend là où elle s'est arrêtée (coupure, arrêt).
+let nextDid = 0xf900;
+// Identifiant pendant lequel la liaison a été perdue : s'il coupe une 2e fois, on le saute à la reprise.
+let lostAt = -1;
+
+function connectionLost(): never {
+  if (lostAt === nextDid) {
+    log(`${nextDid.toString(16).toUpperCase()} : 2e coupure sur cet identifiant, il sera sauté`);
+    nextDid++;
+  } else lostAt = nextDid;
+  throw new Error('Connexion perdue : reconnecter puis relancer, la recherche reprendra ici');
+}
 
 function log(text: string) {
   const t = new Date().toLocaleTimeString('fr-FR', { hour12: false });
@@ -121,17 +133,27 @@ scanButton.onclick = () => {
     scanning = true;
     stopScan = false;
     refresh();
-    results.textContent = '';
-    let found = 0;
-    for (let did = 0xf900; did <= 0xf9ff && !stopScan; did++) {
-      if (!link?.connected) throw new Error('Connexion perdue pendant la recherche');
-      setStatus(`Recherche… ${did.toString(16).toUpperCase()} (${found} trouvé(s))`);
-      const { data, text } = await readDid(did, 3000);
+    if (nextDid > 0xf9ff) {
+      nextDid = 0xf900;
+      results.textContent = '';
+    }
+    if (nextDid === 0xf900) log('Recherche depuis F900');
+    else log(`Reprise de la recherche à ${nextDid.toString(16).toUpperCase()}`);
+    let found = results.childElementCount;
+    for (; nextDid <= 0xf9ff && !stopScan; nextDid++) {
+      if (!link?.connected) connectionLost();
+      setStatus(`Recherche… ${nextDid.toString(16).toUpperCase()} (${found} trouvé(s))`);
+      const { data, text } = await readDid(nextDid, 3000).catch(() => connectionLost());
       log(text);
+      if (!data && !link.connected) connectionLost();
       if (data) {
         found++;
-        addResult(did, data);
+        addResult(nextDid, data);
       }
+    }
+    if (stopScan) {
+      setStatus(`Recherche arrêtée à ${nextDid.toString(16).toUpperCase()} : relancer pour reprendre.`);
+      return;
     }
     setStatus(`Recherche terminée : ${found} identifiant(s) lu(s). Les lignes vertes ressemblent à un kilométrage.`);
   });

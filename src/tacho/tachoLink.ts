@@ -15,6 +15,10 @@ import {
 // Web Bluetooth ne donne pas le MTU négocié : on reste au minimum pour nos requêtes, toujours courtes.
 const MAX_PAYLOAD = 18;
 
+// Silence demandé avant d'envoyer une requête : le chrono coupe la liaison si une requête arrive quelques
+// millisecondes après sa réponse (constaté sur DTCO 4.1 : coupure 150 ms après une requête envoyée 2 ms plus tard).
+export const QUIET_MS = 400;
+
 type Log = (text: string) => void;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -23,6 +27,8 @@ export class TachoLink {
   private fifo?: BluetoothRemoteGATTCharacteristic;
   private credits?: BluetoothRemoteGATTCharacteristic;
   private txCredits = 0;
+  // Heure du dernier échange (indication reçue ou écriture), pour laisser souffler le chrono.
+  private lastActivity = 0;
   private refused = false;
   private assembler = new PacketAssembler();
   private messages: Uint8Array[] = [];
@@ -117,6 +123,11 @@ export class TachoLink {
 
   private async send(data: Uint8Array) {
     if (!this.fifo) throw new Error('Pas connecté');
+    // Attendre QUIET_MS sans aucun échange (les crédits du chrono arrivent parfois juste après sa réponse).
+    for (let quiet = QUIET_MS - (Date.now() - this.lastActivity); quiet > 0; ) {
+      await sleep(quiet);
+      quiet = QUIET_MS - (Date.now() - this.lastActivity);
+    }
     for (const packet of splitMessage(data, MAX_PAYLOAD)) {
       if (!(await this.waitFor(() => this.txCredits > 0 || !this.connected, 5000)) || !this.connected) {
         throw new Error('Plus de crédits pour envoyer (le chrono n’en redonne pas)');
@@ -134,6 +145,7 @@ export class TachoLink {
   private write(char: BluetoothRemoteGATTCharacteristic, bytes: Uint8Array, label: string): Promise<void> {
     const run = async () => {
       this.log(`→ ${label} : ${toHex(bytes)}`);
+      this.lastActivity = Date.now();
       await char.writeValueWithoutResponse(bytes as Uint8Array<ArrayBuffer>);
     };
     const done = this.writes.then(run, run);
@@ -143,6 +155,7 @@ export class TachoLink {
 
   private onCredits = (e: Event) => {
     const bytes = valueOf(e);
+    this.lastActivity = Date.now();
     this.log(`← Credits : ${toHex(bytes)}`);
     for (const b of bytes) {
       if (b === CREDITS_CLOSE) this.refused = true;
@@ -153,6 +166,7 @@ export class TachoLink {
 
   private onFifo = (e: Event) => {
     const packet = valueOf(e);
+    this.lastActivity = Date.now();
     this.log(`← FIFO : ${toHex(packet)}`);
     // Un crédit rendu pour chaque paquet reçu : le chrono peut envoyer le suivant.
     this.grant(1).catch((err) => this.log(`Erreur en rendant un crédit : ${String(err)}`));

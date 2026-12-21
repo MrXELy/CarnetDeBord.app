@@ -41,6 +41,13 @@ Port série simulé (modèle u-blox) : deux services, chacun avec une caractéri
 - Appairage lancé par le chrono dès l'activation des indications : Android demande d'abord « Associer ? » puis le code à 6 chiffres. Côté téléphone l'appairage réussit (BONDED, chiffrement AES), mais **le chrono affiche « échec »** et coupe la liaison environ 1 s après (status 19, coupé par le chrono). À la reconnexion suivante, le chiffrement repart avec la clé enregistrée, puis nouvelle coupure environ 1 s après.
 - Hypothèse : nRF Connect n'écrit pas les descripteurs d'indication et n'envoie pas de crédits ; le chrono attend peut-être l'ouverture du port série (indications + crédits) juste après l'appairage. À vérifier avec la page de test, qui le fait tout de suite. Autres pistes : carte conducteur insérée, accord ITS dans le menu du chrono.
 
+## Premier test avec la page de test, Chrome sur Mac (21/12/2026)
+
+- **Ça marche** : après quelques essais (les premiers échouent pendant l'appairage avec « GATT operation failed »), indications actives, 1 crédit envoyé, le chrono accorde **2 crédits** et répond aux requêtes UDS.
+- Le chrono rend 1 crédit à chaque paquet reçu, avant sa réponse, puis envoie parfois une indication Credits `00` juste après.
+- `22 F9 05` → `62 F9 05 00` : sur ce DTCO 4.1, `F905` n'est **pas** le VIN (1 octet). `22 F9 00` → `7F 22 31` (identifiant inconnu).
+- **Le chrono coupe la liaison si la requête suivante arrive tout de suite** (envoyée 2 ms après sa réponse : coupure 150 ms plus tard). Des requêtes espacées de plusieurs secondes passent. → pause `QUIET_MS` (400 ms sans échange) avant chaque requête.
+
 ## Page de test (développement seulement)
 
-`tacho.html` à la racine (absente du build, qui ne prend que `index.html`) : `https://<adresse>:5173/CarnetDeBord.app/tacho.html` avec `npx vite --host`, dans Chrome. Code : `src/tacho/` (liaison Web Bluetooth `tachoLink.ts`, types `webBluetooth.d.ts`), calculs purs testés dans `src/lib/tachoProtocol.ts`. Boutons : connecter (indications Credits puis FIFO, pause 1,5 s, 1 crédit, attente des crédits du chrono), lire le VIN (`22 F9 05`), chercher le km (lit `F900` à `F9FF` et repère les valeurs qui ressemblent à un kilométrage), requête libre en hexa, copier le journal.
+`tacho.html` à la racine (absente du build, qui ne prend que `index.html`) : `https://<adresse>:5173/CarnetDeBord.app/tacho.html` avec `npx vite --host`, dans Chrome. Code : `src/tacho/` (liaison Web Bluetooth `tachoLink.ts`, types `webBluetooth.d.ts`), calculs purs testés dans `src/lib/tachoProtocol.ts`. Boutons : connecter (indications Credits puis FIFO, pause 1,5 s, 1 crédit, attente des crédits du chrono), lire le VIN (`22 F9 05`), chercher le km (lit `F900` à `F9FF` et repère les valeurs qui ressemblent à un kilométrage), requête libre en hexa, copier le journal. La recherche reprend là où elle s'est arrêtée après une coupure (un identifiant qui fait couper deux fois est sauté).
