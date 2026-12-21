@@ -92,7 +92,15 @@ export class TachoLink {
   // la connexion et coupe au bout d'environ 1 s sans eux. On les envoie donc dès les indications actives,
   // sans pause, et on les renvoie si le chrono ne répond pas.
   // creditsFirst : crédits écrits dès les caractéristiques trouvées, avant l'abonnement (schéma « bonded »).
-  async open(creditsFirst = false, initialCredits = 1): Promise<void> {
+  // subs : abonnements à faire, dans l'ordre (essai : à la reconnexion le chrono coupe ~63 ms après le dernier).
+  // creditsEarly : crédits écrits juste après le premier abonnement (fin de l'appairage) : sur Android le chrono
+  // affiche « échec » et coupe ~0,8 s après l'appairage si la session n'est pas ouverte, l'abonnement FIFO est trop long.
+  async open(
+    creditsFirst = false,
+    subs: ('credits' | 'fifo')[] = ['credits', 'fifo'],
+    creditsEarly = false,
+    initialCredits = 1,
+  ): Promise<void> {
     const gatt = this.device.gatt;
     if (!gatt) throw new Error('Pas de GATT sur cet appareil');
     this.reset();
@@ -110,19 +118,27 @@ export class TachoLink {
     this.fifo.removeEventListener('characteristicvaluechanged', this.onFifo);
     this.credits.addEventListener('characteristicvaluechanged', this.onCredits);
     this.fifo.addEventListener('characteristicvaluechanged', this.onFifo);
+    let sent = creditsFirst;
     if (creditsFirst) {
       step('Crédits envoyés avant l’abonnement');
       await this.grant(initialCredits);
     }
     // L'activation des indications demande une liaison chiffrée : l'appairage se lance ici si besoin
     // (code à 6 chiffres à comparer avec l'écran du chrono).
-    step('Activation des indications (Credits puis FIFO)…');
-    // Long délai : l'appairage (comparaison du code à 6 chiffres) se fait pendant cette étape.
-    await within(this.credits.startNotifications(), 60000, 'Abonnement Credits');
-    await within(this.fifo.startNotifications(), 15000, 'Abonnement FIFO');
+    const names = subs.map((k) => (k === 'fifo' ? 'FIFO' : 'Credits'));
+    step(`Activation des indications (${names.join(' puis ') || 'aucune'})…`);
+    for (const [i, k] of subs.entries()) {
+      // Long délai pour le premier : l'appairage (comparaison du code à 6 chiffres) se fait pendant cette étape.
+      await within(this[k]!.startNotifications(), i === 0 ? 60000 : 15000, `Abonnement ${names[i]}`);
+      step(`Abonnement ${names[i]} fait`);
+      if (creditsEarly && !sent) {
+        sent = true;
+        await this.grant(initialCredits);
+      }
+    }
     step('Indications actives');
     for (let attempt = 1; attempt <= 4; attempt++) {
-      if (!(creditsFirst && attempt === 1)) await this.grant(initialCredits);
+      if (!(sent && attempt === 1)) await this.grant(initialCredits);
       if (await this.waitFor(() => this.txCredits > 0 || this.refused || !this.connected, 700)) break;
       step(`Pas de crédits du chrono (essai ${attempt})`);
     }
@@ -173,7 +189,7 @@ export class TachoLink {
   private async send(data: Uint8Array) {
     if (!this.fifo) throw new Error('Pas connecté');
     // Attendre QUIET_MS sans aucun échange (les crédits du chrono arrivent parfois juste après sa réponse).
-    for (let quiet = QUIET_MS - (Date.now() - this.lastActivity); quiet > 0; ) {
+    for (let quiet = QUIET_MS - (Date.now() - this.lastActivity); quiet > 0;) {
       await sleep(quiet);
       quiet = QUIET_MS - (Date.now() - this.lastActivity);
     }

@@ -176,3 +176,25 @@ export function odometerGuesses(bytes: Uint8Array): { label: string; km: number 
 export function plausibleKm(km: number): boolean {
   return km >= 1000 && km <= 5_000_000;
 }
+
+// Temps du conducteur 1 (ISO 16844-7) repérés sur un DTCO 4.1 en comparant avec son écran, en minutes.
+export const DRIVER_TIMES: { did: number; label: string }[] = [
+  { did: 0xf923, label: 'Conduite continue' },
+  { did: 0xf925, label: 'Pause cumulée' },
+  { did: 0xf927, label: 'Durée de l’activité en cours' },
+  { did: 0xf928, label: 'F928 (à identifier)' },
+  { did: 0xf99b, label: 'Conduite du jour (probable)' },
+  { did: 0xf99a, label: 'Conduite de la semaine' },
+  { did: 0xf938, label: 'Conduite sur deux semaines' },
+];
+
+// Durée : 2 octets gros-boutistes en minutes ; 0xFAxx et plus = indisponible (convention J1939).
+export function decodeMinutes(bytes: Uint8Array): number | null {
+  if (bytes.length !== 2) return null;
+  const raw = (bytes[0] << 8) | bytes[1];
+  return raw >= 0xfa00 ? null : raw;
+}
+
+export function formatMinutes(minutes: number): string {
+  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
+}

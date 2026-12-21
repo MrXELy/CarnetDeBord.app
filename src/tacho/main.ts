@@ -3,8 +3,11 @@
 
 import {
   DID_ODOMETER,
+  DRIVER_TIMES,
   asciiOrNull,
+  decodeMinutes,
   decodeOdometer,
+  formatMinutes,
   nrcLabel,
   odometerGuesses,
   parseHex,
@@ -95,7 +98,11 @@ function addResult(did: number, data: Uint8Array) {
   const ascii = asciiOrNull(data);
   const guesses = odometerGuesses(data).filter((g) => plausibleKm(g.km));
   const km = guesses.map((g) => `${g.km.toLocaleString('fr-FR', { maximumFractionDigits: 3 })} km (${g.label})`);
-  div.textContent = `${did.toString(16).toUpperCase()} : ${toHex(data)}${ascii ? `  « ${ascii} »` : ''}${km.length ? `  → ${km.join(' ou ')}` : ''}`;
+  // Temps de conduite et de pause (ISO 16844-7) : sans doute 2 octets en minutes, à comparer avec l'écran du chrono.
+  const n = data.length === 2 ? (data[0] << 8) | data[1] : -1;
+  const duration =
+    n >= 0 && n < 0xfa00 ? `  ≈ ${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')} si minutes` : '';
+  div.textContent = `${did.toString(16).toUpperCase()} : ${toHex(data)}${ascii ? `  « ${ascii} »` : ''}${km.length ? `  → ${km.join(' ou ')}` : ''}${duration}`;
   if (km.length) div.className = 'km';
   results.append(div);
 }
@@ -112,13 +119,24 @@ async function openLink(next: TachoLink) {
   }
   setStatus('Connexion en cours… (accepter le code à 6 chiffres s’il apparaît)');
   try {
-    await next.open($<HTMLInputElement>('creditsFirst').checked);
+    await next.open(
+      $<HTMLInputElement>('creditsFirst').checked,
+      $<HTMLSelectElement>('subs').value.split(',').filter(Boolean) as ('credits' | 'fifo')[],
+      $<HTMLInputElement>('creditsEarly').checked,
+    );
   } catch (err) {
     // Ouverture ratée ou bloquée : couper la liaison Bluetooth pour pouvoir réessayer proprement.
     if (next.connected) next.device.gatt?.disconnect();
     throw err;
   }
   setStatus(`Connecté à ${next.device.name ?? 'chrono'}`);
+  // Le chrono a coupé une session restée ~13 s sans requête : lire le km tout de suite.
+  if ($<HTMLInputElement>('kmAtOnce').checked) {
+    await readKm();
+    await readTimes();
+  }
+  // Le chrono coupe si la requête suivante arrive après quelques secondes sans échange : enchaîner aussitôt.
+  if ($<HTMLInputElement>('scanAtOnce').checked) await scan();
 }
 
 // « Connecter » : le chrono déjà choisi (ou autorisé lors d'une visite précédente), sinon la fenêtre de choix.
@@ -136,13 +154,30 @@ $<HTMLButtonElement>('disconnect').onclick = () =>
     setStatus('Déconnecté');
   });
 
+async function readKm() {
+  const { data, text } = await readDid(DID_ODOMETER);
+  const km = data && decodeOdometer(data);
+  const shown = km != null ? `Kilométrage : ${km.toLocaleString('fr-FR', { maximumFractionDigits: 3 })} km` : text;
+  log(shown);
+  setStatus(shown);
+}
+
+async function readTimes() {
+  const shown: string[] = [];
+  for (const { did, label } of DRIVER_TIMES) {
+    const { data, text } = await readDid(did);
+    const minutes = data && decodeMinutes(data);
+    const line = minutes != null ? `${label} : ${formatMinutes(minutes)}` : `${label} : ${text}`;
+    log(line);
+    shown.push(line);
+  }
+  setStatus(shown.join(' · '));
+}
+
 $<HTMLButtonElement>('km').onclick = () =>
   run(async () => {
-    const { data, text } = await readDid(DID_ODOMETER);
-    const km = data && decodeOdometer(data);
-    const shown = km != null ? `Kilométrage : ${km.toLocaleString('fr-FR', { maximumFractionDigits: 3 })} km` : text;
-    log(shown);
-    setStatus(shown);
+    await readKm();
+    await readTimes();
   });
 
 scanButton.onclick = () => {
@@ -151,35 +186,38 @@ scanButton.onclick = () => {
     log('Arrêt demandé…');
     return;
   }
-  run(async () => {
-    scanning = true;
-    stopScan = false;
-    refresh();
-    if (nextDid > 0xf9ff) {
-      nextDid = 0xf900;
-      results.textContent = '';
-    }
-    if (nextDid === 0xf900) log('Recherche depuis F900');
-    else log(`Reprise de la recherche à ${nextDid.toString(16).toUpperCase()}`);
-    let found = results.childElementCount;
-    for (; nextDid <= 0xf9ff && !stopScan; nextDid++) {
-      if (!link?.connected) connectionLost();
-      setStatus(`Recherche… ${nextDid.toString(16).toUpperCase()} (${found} trouvé(s))`);
-      const { data, text } = await readDid(nextDid, 3000).catch(() => connectionLost());
-      log(text);
-      if (!data && !link.connected) connectionLost();
-      if (data) {
-        found++;
-        addResult(nextDid, data);
-      }
-    }
-    if (stopScan) {
-      setStatus(`Recherche arrêtée à ${nextDid.toString(16).toUpperCase()} : relancer pour reprendre.`);
-      return;
-    }
-    setStatus(`Recherche terminée : ${found} identifiant(s) lu(s). Les lignes vertes ressemblent à un kilométrage.`);
-  });
+  run(scan);
 };
+
+// Recherche F900–F9FF, reprise là où elle s'était arrêtée.
+async function scan() {
+  scanning = true;
+  stopScan = false;
+  refresh();
+  if (nextDid > 0xf9ff) {
+    nextDid = 0xf900;
+    results.textContent = '';
+  }
+  if (nextDid === 0xf900) log('Recherche depuis F900');
+  else log(`Reprise de la recherche à ${nextDid.toString(16).toUpperCase()}`);
+  let found = results.childElementCount;
+  for (; nextDid <= 0xf9ff && !stopScan; nextDid++) {
+    if (!link?.connected) connectionLost();
+    setStatus(`Recherche… ${nextDid.toString(16).toUpperCase()} (${found} trouvé(s))`);
+    const { data, text } = await readDid(nextDid, 3000).catch(() => connectionLost());
+    log(text);
+    if (!data && !link.connected) connectionLost();
+    if (data) {
+      found++;
+      addResult(nextDid, data);
+    }
+  }
+  if (stopScan) {
+    setStatus(`Recherche arrêtée à ${nextDid.toString(16).toUpperCase()} : relancer pour reprendre.`);
+    return;
+  }
+  setStatus(`Recherche terminée : ${found} identifiant(s) lu(s). Les lignes vertes ressemblent à un kilométrage.`);
+}
 
 $<HTMLButtonElement>('send').onclick = () =>
   run(async () => {

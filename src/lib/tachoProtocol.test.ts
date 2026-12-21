@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   PacketAssembler,
   asciiOrNull,
+  decodeMinutes,
   decodeOdometer,
+  formatMinutes,
   odometerGuesses,
   parseHex,
   parseUdsResponse,
@@ -81,5 +83,11 @@ describe('aide à la lecture', () => {
     expect(decodeOdometer(parseHex('01 78 C2 8C')!)).toBeCloseTo(123456.7, 3);
     expect(decodeOdometer(parseHex('FF FF FF FF')!)).toBeCloseTo(21474836.475, 3);
     expect(decodeOdometer(parseHex('01 78 C2')!)).toBeNull();
+  });
+  it('durées en minutes (temps de conduite)', () => {
+    expect(decodeMinutes(parseHex('01 07')!)).toBe(263);
+    expect(formatMinutes(263)).toBe('4h23');
+    expect(decodeMinutes(parseHex('FA 00')!)).toBeNull();
+    expect(decodeMinutes(parseHex('07')!)).toBeNull();
   });
 });

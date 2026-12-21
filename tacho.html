@@ -119,13 +119,30 @@
     <div class="buttons">
       <button id="connect" class="main">Connecter</button>
       <button id="disconnect" disabled>Déconnecter</button>
-      <button id="km" disabled>Lire le km (F912)</button>
+      <button id="km" disabled>Lire le km et les temps</button>
       <button id="scan" disabled>Chercher (F900–F9FF)</button>
       <button id="pick">Choisir l’appareil</button>
     </div>
     <label class="option"
       ><input type="checkbox" id="creditsFirst" /> Crédits avant l’abonnement (essai pour la reconnexion)</label
     >
+    <label class="option"
+      >Abonnements (essai pour la reconnexion)
+      <select id="subs">
+        <option value="credits,fifo">Credits puis FIFO (normal)</option>
+        <option value="fifo,credits">FIFO puis Credits</option>
+        <option value="credits">Credits seulement</option>
+        <option value="">Aucun (mémorisés avec l’appairage ?)</option>
+      </select></label
+    >
+    <label class="option"
+      ><input type="checkbox" id="creditsEarly" checked /> Crédits juste après le premier abonnement (fin de
+      l’appairage)</label
+    >
+    <label class="option"
+      ><input type="checkbox" id="kmAtOnce" checked /> Lire le km et les temps dès la connexion</label
+    >
+    <label class="option"><input type="checkbox" id="scanAtOnce" /> Chercher (F900–F9FF) dès la connexion</label>
     <label class="option"><input type="checkbox" id="noClose" /> Déconnecter sans envoyer FF (essai)</label>
     <div class="row">
       <input id="raw" placeholder="Requête en hexa, ex. 22 F9 05" autocomplete="off" />
