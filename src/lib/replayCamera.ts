@@ -1,5 +1,5 @@
 import { project, type Box, type Point } from '../components/MapSvg';
-import { truckAt, type Replay } from './weekReplay';
+import { LONG_MAX_ZOOM, truckAt, type Replay } from './weekReplay';
 
 /**
  * Caméra de la semaine rejouée : proche du camion, qu'elle suit en douceur, puis dézoom final sur toute la semaine.
@@ -39,7 +39,8 @@ export interface CameraTrack {
 
 /** Prépare la caméra de toute l'animation (une fois par animation et par format). */
 export function cameraTrack(replay: Replay, full: Box, ratio: number, viewKm = DEFAULT_VIEW_KM): CameraTrack {
-  const minWidth = viewKm / KM_PER_UNIT;
+  // Au-delà de 2 mois, le camion traverse la France en quelques secondes : vue presque d'ensemble, sans tangage.
+  const minWidth = Math.max(viewKm / KM_PER_UNIT, replay.scale === 'mois' ? full.width / LONG_MAX_ZOOM : 0);
   const n = Math.max(1, Math.ceil(replay.total / TICK) + 1);
   const pos = Array.from({ length: n }, (_, i): Point => project(truckAt(replay, i * TICK)));
   // Largeur voulue à chaque pas : le trajet proche dans le temps, avec une marge, au moins la largeur choisie.

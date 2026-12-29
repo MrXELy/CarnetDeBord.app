@@ -29,6 +29,7 @@ import {
 import { formatPlace } from '../lib/geo';
 import { unfinishedStep } from '../lib/onSite';
 import { dayLimit, restartTimes } from '../lib/rest';
+import type { Period } from '../lib/stats';
 import { useEvents } from '../lib/useEvents';
 import { useNow } from '../lib/useNow';
 import { useWide } from '../lib/useWide';
@@ -46,7 +47,7 @@ import WeekPicker from './WeekPicker';
 
 // Carte chargée seulement à son ouverture : ses contours de la France pèsent une centaine de Ko.
 const WeekMap = lazy(() => import('./WeekMap'));
-const MonthMap = lazy(() => import('./MonthMap'));
+const PeriodMap = lazy(() => import('./PeriodMap'));
 const StatsPage = lazy(() => import('./StatsPage'));
 const SearchPage = lazy(() => import('./SearchPage'));
 const Settings = lazy(() => import('./Settings'));
@@ -83,7 +84,8 @@ export default function WeekView() {
   const [pickingWeek, setPickingWeek] = useState(false);
   // Carte de la semaine (true) ou d'une de ses journées (« 2026-10-20 »).
   const [showMap, setShowMap] = useState<boolean | string>(false);
-  const [monthMap, setMonthMap] = useState<string | null>(null);
+  // Carte d'un mois, ou d'une période à choisir (sans `period`).
+  const [periodMap, setPeriodMap] = useState<{ period?: Period } | null>(null);
 
   // Heure réelle (et pas `now`, rafraîchi chaque minute) : une étape notée à l'instant compte tout de suite.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -485,9 +487,9 @@ export default function WeekView() {
         <WeekPicker
           current={start}
           onPick={pickWeek}
-          onMonthMap={(month) => {
+          onPeriodMap={(period) => {
             setPickingWeek(false);
-            setMonthMap(month);
+            setPeriodMap({ period });
           }}
           onWeekMap={(week) => {
             setPickingWeek(false);
@@ -497,20 +499,20 @@ export default function WeekView() {
           onClose={() => setPickingWeek(false)}
         />
       )}
-      {monthMap && (
+      {periodMap && (
         <Suspense fallback={null}>
-          <MonthMap
-            month={monthMap}
+          <PeriodMap
+            period={periodMap.period}
             onPickWeek={(week) => {
-              setMonthMap(null);
+              setPeriodMap(null);
               pickWeek(week);
               if (!wide) setShowWeek(true); // PC : la semaine est déjà au centre
             }}
             onEdit={(event) => {
-              setMonthMap(null);
+              setPeriodMap(null);
               setEditing({ event });
             }}
-            onClose={() => setMonthMap(null)}
+            onClose={() => setPeriodMap(null)}
           />
         </Suspense>
       )}

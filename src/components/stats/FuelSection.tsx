@@ -27,7 +27,7 @@ export default function FuelSection(props: {
         />
         <KV label="Acheté" value={liters(fuel.bought)} note={`AdBlue ${liters(adblue)}`} />
         {avgKm != null && <KV label="Entre deux pleins" value={`${num(avgKm)} km`} note="en moyenne" />}
-        {adblue > 0 && fuel.used && (props.period.kind === 'mois' || props.period.kind === 'annee') && (
+        {adblue > 0 && fuel.used && !['jour', 'semaine'].includes(props.period.kind) && (
           <KV label="AdBlue" value={`${num((adblue / fuel.used) * 100, 1)} %`} note="du gasoil consommé" />
         )}
       </div>

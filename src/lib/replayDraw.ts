@@ -2,8 +2,9 @@ import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { CITIES } from '../assets/cities';
 import { DEPARTEMENTS_PATH, FRANCE_PATH, project, type Box, type Point } from '../components/MapSvg';
-import type { Replay, ReplayFrame } from './weekReplay';
-import { dayColor, dayKey } from './weekStops';
+import { monthLabel, weekStart } from './dates';
+import { LONG_MAX_ZOOM, type Replay, type ReplayFrame } from './weekReplay';
+import { dayKey, type PeriodScale } from './weekStops';
 
 /** Format de l'animation (et de la vidéo) : carré, ou vertical pour le plein écran du téléphone. */
 export type ReplayFormat = 'square' | 'vertical';
@@ -36,9 +37,14 @@ export function replayBox(replay: Replay, fmt: ReplayFormat): Box {
 
 const FONT = '"Figtree Variable", system-ui, sans-serif';
 
-/** « Mardi 27 janvier » */
-function dayTitle(day: string): string {
-  const s = format(parseISO(day), 'EEEE d MMMM', { locale: fr });
+/**
+ * Date en haut de l'image : « Mardi 27 janvier » ; « 27 janvier » au-delà d'une semaine ; « Janvier 2026 » au-delà de
+ * 2 mois (mois du lundi de la semaine, comme partout dans l'appli).
+ */
+export function dateTitle(day: string, scale: PeriodScale = 'detail'): string {
+  const date = parseISO(day);
+  if (scale === 'mois') return monthLabel(weekStart(date));
+  const s = format(date, scale === 'jours' ? 'd MMMM' : 'EEEE d MMMM', { locale: fr });
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -112,20 +118,8 @@ export interface ReplayBackground {
   departments: boolean;
 }
 
-/**
- * Fond de carte dessiné à chaque image dans le cadre `box` (vue de la caméra) : France, départements, villes repères
- * (les plus grandes de loin, d'autres en s'approchant ; pas sur les lieux atteints).
- */
-function drawBackground(
-  ctx: CanvasRenderingContext2D,
-  box: Box,
-  top: number,
-  width: number,
-  options: ReplayBackground,
-  taken: Rect[],
-  named: Set<string>,
-  toXY: (at: Point) => Point,
-) {
+/** Fond de carte dessiné à chaque image dans le cadre `box` (vue de la caméra) : France, départements. */
+function drawBackground(ctx: CanvasRenderingContext2D, box: Box, top: number, width: number, departments: boolean) {
   shapes ??= { france: new Path2D(FRANCE_PATH), departments: new Path2D(DEPARTEMENTS_PATH) };
   const scale = width / box.width;
   ctx.fillStyle = '#0b0d11';
@@ -135,7 +129,7 @@ function drawBackground(
   ctx.lineJoin = 'round';
   ctx.fillStyle = '#1a1f28';
   ctx.fill(shapes.france);
-  if (options.departments) {
+  if (departments) {
     ctx.strokeStyle = '#2b3240';
     ctx.lineWidth = 1.6 / scale;
     ctx.stroke(shapes.departments);
@@ -144,9 +138,22 @@ function drawBackground(
   ctx.lineWidth = 2.6 / scale;
   ctx.stroke(shapes.france);
   ctx.restore();
-  if (!options.cities) return;
+}
 
-  // Villes repères : les plus grandes toujours, les autres quand on est plus près ; sans chevauchement.
+/**
+ * Villes repères : les plus grandes de loin, d'autres en s'approchant ; sans chevauchement, ni sur les zones déjà
+ * prises (`taken`), ni si leur nom est déjà écrit (`named`).
+ */
+function drawCities(
+  ctx: CanvasRenderingContext2D,
+  box: Box,
+  top: number,
+  width: number,
+  taken: Rect[],
+  named: Set<string>,
+  toXY: (at: Point) => Point,
+) {
+  const scale = width / box.width;
   const maxRank = box.width < 4 ? 3 : box.width < 7 ? 2 : 1;
   const blocked = [...taken];
   ctx.font = `600 26px ${FONT}`;
@@ -175,9 +182,127 @@ function drawBackground(
   }
 }
 
+/** Tracés complets préparés une fois (en coordonnées projetées) : sur un an, des centaines. */
+const paths = new WeakMap<Point[], { path: Path2D; box: Box }>();
+
+function pathOf(coords: Point[]) {
+  let found = paths.get(coords);
+  if (!found) {
+    const pts = coords.map(project);
+    const path = new Path2D();
+    pts.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+    const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    found = { path, box: { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y } };
+    paths.set(coords, found);
+  }
+  return found;
+}
+
+/** Un trajet et son liseré sombre (`zoom` épaissit le trait), dans un contexte déjà placé en coordonnées projetées. */
+function strokeLine(ctx: CanvasRenderingContext2D, path: Path2D, color: string, scale: number, zoom = 1) {
+  for (const [stroke, lineWidth, alpha] of [
+    ['#0b0d11', 13, 0.7],
+    [color, 7, 1],
+  ] as const) {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = (lineWidth * zoom) / scale;
+    ctx.stroke(path);
+  }
+}
+
+/** Place le contexte en coordonnées projetées, le cadre `box` occupant la largeur `width` à partir de `top`. */
+function projected(ctx: CanvasRenderingContext2D, box: Box, top: number, width: number): number {
+  const scale = width / box.width;
+  ctx.setTransform(scale, 0, 0, scale, -box.x * scale, top - box.y * scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  return scale;
+}
+
+/** Trajets parcourus ; ceux hors de la vue ne sont pas dessinés. */
+function drawLines(ctx: CanvasRenderingContext2D, box: Box, top: number, width: number, lines: ReplayFrame['lines']) {
+  ctx.save();
+  const scale = projected(ctx, box, top, width);
+  // Marge : la moitié de l'épaisseur du liseré.
+  const m = 7 / scale;
+  for (const line of lines) {
+    const { path, box: b } = pathOf(line.coords);
+    if (b.x > box.x + box.width + m || b.x + b.width < box.x - m) continue;
+    if (b.y > box.y + box.height + m || b.y + b.height < box.y - m) continue;
+    strokeLine(ctx, path, line.color, scale);
+  }
+  ctx.restore();
+}
+
+/**
+ * Au-delà de 2 mois : trajets finis gardés sur un calque de toute la carte, complété au fil des trajets puis recopié
+ * à chaque image. Sinon des centaines de tracés à redessiner 30 fois par seconde. Le calque est assez fin pour le
+ * plus fort zoom de la caméra (`LONG_MAX_ZOOM`).
+ */
+interface Layer {
+  canvas: HTMLCanvasElement;
+  fmt: ReplayFormat;
+  full: Box;
+  /** Nombre de trajets déjà dessus. */
+  count: number;
+}
+const layers = new WeakMap<Replay, Layer>();
+
+function drawLongLines(
+  ctx: CanvasRenderingContext2D,
+  box: Box,
+  fmt: ReplayFormat,
+  replay: Replay,
+  lines: ReplayFrame['lines'],
+) {
+  const { width, top, mapHeight } = replayLayout(fmt);
+  // Le dernier trajet est en cours : dessiné à part.
+  const finished = lines.length - 1;
+  let layer = layers.get(replay);
+  // Autre format, ou retour en arrière : calque recommencé.
+  if (!layer || layer.fmt !== fmt || layer.count > finished) {
+    const canvas = Object.assign(layer?.canvas ?? document.createElement('canvas'), {
+      width: Math.round(width * LONG_MAX_ZOOM),
+      height: Math.round(mapHeight * LONG_MAX_ZOOM),
+    });
+    layer = { canvas, fmt, full: replayBox(replay, fmt), count: 0 };
+    layers.set(replay, layer);
+  }
+  const { canvas, full } = layer;
+  if (layer.count < finished) {
+    const on = canvas.getContext('2d')!;
+    const scale = projected(on, full, 0, canvas.width);
+    for (const line of lines.slice(layer.count, finished)) {
+      strokeLine(on, pathOf(line.coords).path, line.color, scale, LONG_MAX_ZOOM);
+    }
+    layer.count = finished;
+  }
+  const k = canvas.width / full.width;
+  ctx.drawImage(
+    canvas,
+    (box.x - full.x) * k,
+    (box.y - full.y) * k,
+    box.width * k,
+    box.height * k,
+    0,
+    top,
+    width,
+    mapHeight,
+  );
+  const current = lines.at(-1);
+  if (!current) return;
+  ctx.save();
+  const scale = projected(ctx, box, top, width);
+  strokeLine(ctx, pathOf(current.coords).path, current.color, scale, full.width / box.width);
+  ctx.restore();
+}
+
 /**
  * Dessine une image de l'animation dans le cadre `box` (vue de la caméra) : fond de carte, trajets parcourus,
  * lieux atteints, camion, jour, heure, km et étape en cours. `progress` (0 à 1) remplit la barre du bas.
+ * Plus de 7 jours : ni heure, ni étape, ni noms des lieux atteints (`summary`, le bilan, est écrit à la fin).
  */
 export function drawReplayFrame(
   ctx: CanvasRenderingContext2D,
@@ -190,6 +315,8 @@ export function drawReplayFrame(
   progress: number,
   /** Opacité des noms des villes atteintes (ils s'effacent pendant le dézoom final). */
   labelAlpha = 1,
+  /** Bilan écrit à la place de l'étape (« 5 jours · 15 lieux »), pendant le dézoom final. */
+  summary?: string,
 ) {
   const { width: W, height: H, top, mapHeight } = replayLayout(fmt);
   const vertical = fmt === 'vertical';
@@ -197,7 +324,8 @@ export function drawReplayFrame(
     const [x, y] = project(at);
     return [((x - box.x) / box.width) * W, top + ((y - box.y) / box.height) * mapHeight];
   };
-  const color = dayColor(frame.day);
+  const color = frame.color;
+  const long = replay.scale !== 'detail';
 
   ctx.fillStyle = '#0f1115';
   ctx.fillRect(0, 0, W, H);
@@ -211,7 +339,7 @@ export function drawReplayFrame(
   const labelFont = `700 ${vertical ? 32 : 28}px ${FONT}`;
   ctx.font = labelFont;
   const labels =
-    labelAlpha > 0
+    labelAlpha > 0 && !long
       ? placeLabels(
           // Seulement les lieux du jour affiché : au jour suivant, les noms des jours d'avant s'effacent.
           reached.map((s) => ({
@@ -222,40 +350,20 @@ export function drawReplayFrame(
           { width: W, top, bottom: top + mapHeight },
         )
       : [];
+  drawBackground(ctx, box, top, W, background.departments);
   // Villes repères : à l'écart des lieux atteints et de leurs noms.
-  drawBackground(
-    ctx,
-    box,
-    top,
-    W,
-    background,
-    [
+  if (background.cities && !long) {
+    const taken = [
       ...reached.map((s): Rect => {
         const [x, y] = toXY([s.lat, s.lon]);
         return [x - 26, y - 22, x + 26, y + 22];
       }),
       ...labels.map((l) => l.rect),
-    ],
-    new Set(labels.map((l) => nameKey(l.name))),
-    toXY,
-  );
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  for (const line of frame.lines) {
-    const pts = line.coords.map(toXY);
-    for (const [stroke, lineWidth, alpha] of [
-      ['#0b0d11', 13, 0.7],
-      [line.color, 7, 1],
-    ] as const) {
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = lineWidth;
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.stroke();
-    }
+    ];
+    drawCities(ctx, box, top, W, taken, new Set(labels.map((l) => nameKey(l.name))), toXY);
   }
-  ctx.globalAlpha = 1;
+  if (replay.scale === 'mois') drawLongLines(ctx, box, fmt, replay, frame.lines);
+  else drawLines(ctx, box, top, W, frame.lines);
   for (const stop of reached) {
     const [x, y] = toXY([stop.lat, stop.lon]);
     ctx.fillStyle = stop.color;
@@ -266,6 +374,8 @@ export function drawReplayFrame(
     ctx.fill();
     ctx.stroke();
   }
+  // Version longue : villes repères par-dessus les trajets, sinon elles disparaîtraient une à une dessous.
+  if (background.cities && long) drawCities(ctx, box, top, W, [], new Set(), toXY);
   // Noms des villes atteintes, à côté de leur point.
   if (labels.length) {
     ctx.globalAlpha = labelAlpha;
@@ -312,10 +422,12 @@ export function drawReplayFrame(
   ctx.fillText(title, pad, vertical ? 130 : 56);
   ctx.fillStyle = color;
   ctx.font = `800 ${vertical ? 66 : 52}px ${FONT}`;
-  ctx.fillText(dayTitle(frame.day), pad, vertical ? 220 : 120);
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#e8eaed';
-  ctx.fillText(format(frame.clock, 'HH:mm'), W - pad, vertical ? 220 : 120);
+  ctx.fillText(dateTitle(frame.day, replay.scale), pad, vertical ? 220 : 120);
+  if (!long) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#e8eaed';
+    ctx.fillText(format(frame.clock, 'HH:mm'), W - pad, vertical ? 220 : 120);
+  }
 
   // Bandeau du bas : km parcourus et étape en cours (ou repos).
   const bottom = top + mapHeight;
@@ -323,10 +435,11 @@ export function drawReplayFrame(
   ctx.fillStyle = '#e8eaed';
   ctx.font = `800 ${vertical ? 96 : 64}px ${FONT}`;
   ctx.fillText(`${Math.round(frame.km).toLocaleString('fr-FR')} km`, pad, bottom + (vertical ? 150 : 85));
-  // Étape en clair, repos en bleu, destination du trajet en gris.
-  ctx.fillStyle = { stop: '#e8eaed', rest: '#a5b4fc', drive: '#8b93a1' }[frame.kind];
+  // Étape en clair, repos en bleu, destination du trajet en gris (rien en version longue, sauf le bilan).
+  ctx.fillStyle = summary ? '#e8eaed' : { stop: '#e8eaed', rest: '#a5b4fc', drive: '#8b93a1' }[frame.kind];
   ctx.font = `600 ${vertical ? 44 : 34}px ${FONT}`;
-  ctx.fillText(fitText(ctx, frame.caption, W - 2 * pad), pad, bottom + (vertical ? 235 : 135));
+  const caption = summary ?? (long ? '' : frame.caption);
+  ctx.fillText(fitText(ctx, caption, W - 2 * pad), pad, bottom + (vertical ? 235 : 135));
 
   // Barre d'avancement tout en bas.
   ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';

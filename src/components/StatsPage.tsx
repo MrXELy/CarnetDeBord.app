@@ -1,9 +1,12 @@
 import { addHours, format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
 import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, Map as MapIcon, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { summarizeAllowances } from '../lib/allowances';
-import { monthLabel, weekStart } from '../lib/dates';
+import { weekStart } from '../lib/dates';
+import { fuelReportByWeek } from '../lib/fuel';
 import {
+  globalPeriod,
   inRange,
   nowIsStale,
   periodAt,
@@ -38,17 +41,22 @@ import type { TripEvent } from '../types';
 
 // Cartes chargées seulement à leur ouverture.
 const WeekMap = lazy(() => import('./WeekMap'));
-const MonthMap = lazy(() => import('./MonthMap'));
+const PeriodMap = lazy(() => import('./PeriodMap'));
 
-/** Carte ouverte depuis les statistiques : d'une journée (« 2026-10-20 »), d'une semaine ou d'un mois. */
+/** Carte ouverte depuis les statistiques : d'une journée (« 2026-10-20 »), d'une semaine, d'un mois, d'une année, ou de tout. */
 type OpenMap =
-  { kind: 'jour'; start: Date; day: string } | { kind: 'semaine'; start: Date } | { kind: 'mois'; month: string };
+  | { kind: 'jour'; start: Date; day: string }
+  | { kind: 'semaine'; start: Date }
+  /** Sans `period` (onglet Global) : toutes les données, avec le choix des dates. */
+  | { kind: 'periode'; period?: Period };
 
 /** « Carte du jour », etc. */
-const MAP_LABEL: Partial<Record<PeriodKind, string>> = {
+const MAP_LABEL: Record<PeriodKind, string> = {
   jour: 'Carte du jour',
   semaine: 'Carte de la semaine',
   mois: 'Carte du mois',
+  annee: 'Carte de l’année',
+  global: 'Carte globale',
 };
 
 const KINDS: { value: PeriodKind; label: string }[] = [
@@ -56,22 +64,25 @@ const KINDS: { value: PeriodKind; label: string }[] = [
   { value: 'semaine', label: 'Semaine' },
   { value: 'mois', label: 'Mois' },
   { value: 'annee', label: 'Année' },
+  { value: 'global', label: 'Global' },
 ];
 
-/** Bouton de retour à la période en cours. */
+/** Bouton de retour à la période en cours (jamais en global). */
 const TODAY: Record<PeriodKind, string> = {
   jour: 'Aujourd’hui',
   semaine: 'Cette semaine',
   mois: 'Ce mois-ci',
   annee: 'Cette année',
+  global: '',
 };
 
-/** « par rapport à la semaine dernière », selon la période. */
+/** « par rapport à la semaine dernière », selon la période (rien en global). */
 const PREVIOUS: Record<PeriodKind, string> = {
   jour: 'la veille',
   semaine: 'la semaine d’avant',
   mois: 'le mois d’avant',
   annee: 'l’année d’avant',
+  global: '',
 };
 
 interface Props {
@@ -84,7 +95,10 @@ interface Props {
 
 export default function StatsPage({ week, onEdit, onClose }: Props) {
   const { events, waybills, store, allowanceSettings } = useEvents();
-  const [period, setPeriod] = useState<Period>({ kind: 'semaine', anchor: week });
+  const [picked, setPeriod] = useState<Period>({ kind: 'semaine', anchor: week });
+  // Global : depuis la première étape connue, même si une plus ancienne arrive avec la synchro.
+  const period = useMemo(() => (picked.kind === 'global' ? globalPeriod(events) : picked), [picked, events]);
+  const isGlobal = period.kind === 'global';
   const [slide, setSlide] = useState<'next' | 'prev' | 'fade'>('fade');
   const [map, setMap] = useState<OpenMap | null>(null);
   const intervals = store.fuelIntervals();
@@ -129,10 +143,10 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
     else input.click();
   }
 
-  const stats = useMemo(
-    () => periodStats(events, waybills, range, intervals, timeline),
-    [events, waybills, range, intervals, timeline],
-  );
+  const stats = useMemo(() => {
+    const s = periodStats(events, waybills, range, intervals, timeline);
+    return isGlobal ? { ...s, fuel: fuelReportByWeek(events, intervals) } : s;
+  }, [events, waybills, range, intervals, timeline, isGlobal]);
   const before = useMemo(
     () => periodStats(events, waybills, previous.range, intervals, timeline),
     [events, waybills, previous, intervals, timeline],
@@ -157,6 +171,7 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
   }
 
   const move = (delta: number) => {
+    if (isGlobal) return;
     if (delta > 0 && !hasNext) return;
     go(shiftPeriod(period, delta), delta > 0 ? 'next' : 'prev');
   };
@@ -165,6 +180,7 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
   // aujourd'hui si la période est en cours, sinon le dernier jour travaillé de la période.
   function changeKind(kind: PeriodKind) {
     if (kind === period.kind) return;
+    if (kind === 'global') return go(globalPeriod(events), 'fade');
     const last = inRange(events, range)[0];
     const ref =
       range.start <= now && now < range.end ? now : last ? parseISO(last.occurred_at) : addHours(range.start, 2);
@@ -173,16 +189,16 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
 
   const swipe = useSwipe(move);
 
-  /** Carte de la période affichée (pas pour une année). */
+  /** Carte de la période affichée. */
   function openMap() {
     if (period.kind === 'jour') {
       setMap({ kind: 'jour', start: weekStart(addHours(range.start, 2)), day: format(period.anchor, 'yyyy-MM-dd') });
     } else if (period.kind === 'semaine') setMap({ kind: 'semaine', start: range.start });
-    else if (period.kind === 'mois') setMap({ kind: 'mois', month: monthLabel(range.start) });
+    else setMap({ kind: 'periode', period: isGlobal ? undefined : period });
   }
 
   // Étapes de la semaine de la carte ouverte (une journée prend les itinéraires de sa semaine).
-  const mapStart = map && map.kind !== 'mois' ? map.start.getTime() : null;
+  const mapStart = map && map.kind !== 'periode' ? map.start.getTime() : null;
   const mapEvents = useMemo(
     () =>
       mapStart == null
@@ -222,37 +238,47 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
             </div>
 
             <nav className="st-nav">
-              <button type="button" className="round-btn" aria-label="Période précédente" onClick={() => move(-1)}>
-                <ChevronLeft size={22} />
-              </button>
-              <div className="st-when">
-                <button type="button" className="st-title" onClick={openDatePicker} aria-label="Aller à une date">
-                  {periodTitle(period, now)}
-                  <ChevronDown size={16} className="st-title-chevron" aria-hidden />
+              {!isGlobal && (
+                <button type="button" className="round-btn" aria-label="Période précédente" onClick={() => move(-1)}>
+                  <ChevronLeft size={22} />
                 </button>
+              )}
+              <div className="st-when">
+                {isGlobal ? (
+                  <b className="st-title">{periodTitle(period, now)}</b>
+                ) : (
+                  <button type="button" className="st-title" onClick={openDatePicker} aria-label="Aller à une date">
+                    {periodTitle(period, now)}
+                    <ChevronDown size={16} className="st-title-chevron" aria-hidden />
+                  </button>
+                )}
                 <span>{subtitle(period, stats, range, now)}</span>
-                <input
-                  ref={datePicker}
-                  type="date"
-                  className="date-jump"
-                  aria-label="Aller à une date"
-                  tabIndex={-1}
-                  max={format(now, 'yyyy-MM-dd')}
-                  value={format(addHours(range.start, 2), 'yyyy-MM-dd')}
-                  onChange={(e) => {
-                    if (e.target.value) go(periodAt(period.kind, new Date(`${e.target.value}T12:00`)), 'fade');
-                  }}
-                />
+                {!isGlobal && (
+                  <input
+                    ref={datePicker}
+                    type="date"
+                    className="date-jump"
+                    aria-label="Aller à une date"
+                    tabIndex={-1}
+                    max={format(now, 'yyyy-MM-dd')}
+                    value={format(addHours(range.start, 2), 'yyyy-MM-dd')}
+                    onChange={(e) => {
+                      if (e.target.value) go(periodAt(period.kind, new Date(`${e.target.value}T12:00`)), 'fade');
+                    }}
+                  />
+                )}
               </div>
-              <button
-                type="button"
-                className="round-btn"
-                aria-label="Période suivante"
-                onClick={() => move(1)}
-                disabled={!hasNext}
-              >
-                <ChevronRight size={22} />
-              </button>
+              {!isGlobal && (
+                <button
+                  type="button"
+                  className="round-btn"
+                  aria-label="Période suivante"
+                  onClick={() => move(1)}
+                  disabled={!hasNext}
+                >
+                  <ChevronRight size={22} />
+                </button>
+              )}
             </nav>
 
             <div className="st-pills">
@@ -262,7 +288,7 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
                   {TODAY[period.kind]}
                 </button>
               )}
-              {MAP_LABEL[period.kind] && !isFuture && stats.days > 0 && (
+              {!isFuture && stats.days > 0 && (
                 <button type="button" className="pill st-today" onClick={openMap}>
                   <MapIcon size={14} aria-hidden />
                   {MAP_LABEL[period.kind]}
@@ -327,8 +353,20 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
                   {period.kind !== 'jour' && (
                     <>
                       <WorkSection events={events} range={range} />
-                      <RestSection events={events} range={range} now={now} onPick={(p) => go(p, 'fade')} />
-                      <WeekEndSection events={events} range={range} now={now} onPick={(p) => go(p, 'fade')} />
+                      <RestSection
+                        events={events}
+                        range={range}
+                        now={now}
+                        summary={isGlobal}
+                        onPick={(p) => go(p, 'fade')}
+                      />
+                      <WeekEndSection
+                        events={events}
+                        range={range}
+                        now={now}
+                        summary={isGlobal}
+                        onPick={(p) => go(p, 'fade')}
+                      />
                       <PlacesSection events={events} waybills={waybills} range={range} weightKg={stats.weightKg} />
                       {period.kind === 'mois' && (
                         <Calendar period={period} events={events} now={now} onPick={(p) => go(p, 'fade')} />
@@ -343,17 +381,18 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
         </div>
       </div>
 
-      {map?.kind === 'mois' && (
+      {map?.kind === 'periode' && (
         <Suspense fallback={null}>
-          <MonthMap
-            month={map.month}
+          <PeriodMap
+            period={map.period}
+            preset="tout"
             onPickWeek={(start) => setMap({ kind: 'semaine', start })}
             onEdit={onEdit}
             onClose={() => setMap(null)}
           />
         </Suspense>
       )}
-      {map && map.kind !== 'mois' && (
+      {map && map.kind !== 'periode' && (
         <Suspense fallback={null}>
           <WeekMap
             start={map.start}
@@ -371,6 +410,9 @@ export default function StatsPage({ week, onEdit, onClose }: Props) {
 function subtitle(period: Period, stats: PeriodStats, range: Range, now: Date): string {
   if (period.kind === 'jour') return stats.steps ? `${stats.steps} étape${stats.steps > 1 ? 's' : ''}` : '';
   const days = stats.days ? `${stats.days} jour${stats.days > 1 ? 's' : ''} travaillé${stats.days > 1 ? 's' : ''}` : '';
+  if (period.kind === 'global') {
+    return [`Depuis le ${format(period.anchor, 'd MMMM yyyy', { locale: fr })}`, days].filter(Boolean).join(' · ');
+  }
   const running = range.start <= now && now < range.end ? 'En cours' : '';
   return [running, days].filter(Boolean).join(' · ');
 }

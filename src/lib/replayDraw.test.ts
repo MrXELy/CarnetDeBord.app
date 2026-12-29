@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeLabels } from './replayDraw';
+import { dateTitle, placeLabels } from './replayDraw';
 
 // Largeur d'un texte : 10 pixels par lettre.
 const measure = (text: string) => text.length * 10;
@@ -74,5 +74,14 @@ describe('placeLabels', () => {
       area,
     );
     expect(labels).toEqual([]);
+  });
+});
+
+describe('dateTitle', () => {
+  it('jour complet, puis date, puis mois selon la durée', () => {
+    expect(dateTitle('2026-10-27')).toBe('Mardi 27 octobre');
+    expect(dateTitle('2026-10-27', 'jours')).toBe('27 octobre');
+    expect(dateTitle('2026-10-27', 'mois')).toBe('Octobre 2026');
+    expect(dateTitle('2026-11-01', 'mois')).toBe('Octobre 2026'); // dimanche : semaine du lundi 26 octobre
   });
 });

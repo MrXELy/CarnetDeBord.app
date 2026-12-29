@@ -1,4 +1,4 @@
-import { format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { odometerReadings, plateKey, type MapLeg, type Place, type TripEvent } from '../types';
 import { workDay } from './dates';
@@ -7,8 +7,21 @@ import type { RouteOption } from './route';
 /** Couleur de chaque jour, du lundi au dimanche (lisibles sur fond sombre). */
 export const DAY_COLORS = ['#60a5fa', '#34d399', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c', '#94a3b8'];
 
-/** Couleur de chaque semaine sur la carte du mois (distinctes des couleurs des jours). */
-export const WEEK_COLORS = ['#60a5fa', '#fbbf24', '#f472b6', '#34d399', '#a78bfa'];
+/** Couleur de chaque semaine (ou de chaque mois) sur la carte d'un mois ou d'une période : 12, de quoi faire un an. */
+export const GROUP_COLORS = [
+  '#60a5fa',
+  '#fbbf24',
+  '#f472b6',
+  '#34d399',
+  '#a78bfa',
+  '#fb923c',
+  '#22d3ee',
+  '#a3e635',
+  '#f87171',
+  '#cbd5e1',
+  '#e879f9',
+  '#d6a06a',
+];
 
 /** Lieu de la carte : une ou plusieurs étapes consécutives au même endroit. */
 export interface Stop {
@@ -114,6 +127,64 @@ export function dayStops(stops: Stop[], day: string): Stop[] {
     result.push({ ...s, number: result.length + 1, day: first, color: dayColor(first), events });
   });
   return result;
+}
+
+/**
+ * Lieux compris entre deux jours (inclus, « 2026-10-12 »), sans les étapes des autres jours. Les positions ne changent
+ * pas : les itinéraires enregistrés de la semaine sont retrouvés. Seuls le jour et la couleur du premier lieu suivent
+ * sa première étape gardée.
+ */
+export function stopsBetween(stops: Stop[], from: string, to: string): Stop[] {
+  return stops.flatMap((s) => {
+    const events = s.events.filter((e) => dayKey(e.occurred_at) >= from && dayKey(e.occurred_at) <= to);
+    if (!events.length) return [];
+    const day = dayKey(events[0].occurred_at);
+    return [{ ...s, events, day, color: dayColor(day) }];
+  });
+}
+
+/**
+ * Semaines mises bout à bout (mois ou période rejoués). Une semaine qui repart d'où l'autre s'est arrêtée (moins de
+ * 1 km, mais rarement le même point GPS) ne fait qu'un lieu : l'itinéraire du premier trajet est rattaché à ce lieu,
+ * sinon il ne serait pas retrouvé et deviendrait une ligne droite.
+ */
+export function chainWeeks(weeks: { stops: Stop[]; legs: MapLeg[] }[]): { stops: Stop[]; legs: MapLeg[] } {
+  const stops: Stop[] = [];
+  const legs: MapLeg[] = [];
+  for (const week of weeks) {
+    const byKey = new Map(week.legs.filter((l) => l.key).map((l) => [l.key!, l]));
+    week.stops.forEach((s, i) => {
+      const last = stops.at(-1);
+      if (i === 0 && last && distanceKm([last.lat, last.lon], [s.lat, s.lon]) < SAME_PLACE_KM) {
+        stops[stops.length - 1] = { ...last, events: [...last.events, ...s.events] };
+        return;
+      }
+      const stop = { ...s, number: stops.length + 1 };
+      stops.push(stop);
+      const leg = i > 0 && byKey.get(segmentKey({ from: week.stops[i - 1], to: s }));
+      if (!leg) return;
+      const from = last!;
+      const key = segmentKey({ from, to: stop });
+      legs.push(key === leg.key ? leg : { ...leg, key, coords: [[from.lat, from.lon], ...leg.coords] });
+    });
+  }
+  return { stops, legs };
+}
+
+/**
+ * Niveau de détail selon la durée : jusqu'à 7 jours, tout (« detail ») ; jusqu'à 2 mois environ, la date et une
+ * couleur par semaine (« jours ») ; au-delà, le mois seulement et une couleur par mois (« mois »).
+ */
+export type PeriodScale = 'detail' | 'jours' | 'mois';
+
+/** Au-delà de 2 mois environ, les jours défilent trop vite pour être lus. */
+const MAX_DAYS_SCALE = 62;
+
+export function periodScale(stops: Stop[]): PeriodScale {
+  if (!stops.length) return 'detail';
+  const last = dayKey(stops.at(-1)!.events.at(-1)!.occurred_at);
+  const days = differenceInCalendarDays(parseISO(last), parseISO(stops[0].day)) + 1;
+  return days <= 7 ? 'detail' : days <= MAX_DAYS_SCALE ? 'jours' : 'mois';
 }
 
 /** Tronçons par jour : chaque jour part du dernier lieu de la veille. */

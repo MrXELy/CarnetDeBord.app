@@ -4,7 +4,7 @@ import type { TripEvent } from '../../types';
 import { num, kmOf } from './format';
 import { Section } from './shared';
 
-/** Barres des km : jours d'une semaine, semaines d'un mois, mois d'une année. Toucher une barre l'ouvre. */
+/** Barres des km : jours d'une semaine, semaines d'un mois, mois d'une année, mois ou années en global. Toucher une barre l'ouvre. */
 export default function KmChart(props: {
   period: Period;
   events: TripEvent[];
@@ -14,7 +14,7 @@ export default function KmChart(props: {
   /** Dans la grande tuile des km : sans titre de section, barres sombres sur le fond bleu clair. */
   bare?: boolean;
 }) {
-  const bars = subPeriods(props.period).map((p) => {
+  const bars = subPeriods(props.period, props.now).map((p) => {
     const range = periodRange(p);
     if (range.start > props.now) return { period: p, km: null, empty: 0 };
     const km = kmOf(props.events, range);
@@ -33,7 +33,9 @@ export default function KmChart(props: {
   const best = bars.reduce((b, x, i) => ((x.km ?? 0) > (bars[b].km ?? 0) ? i : b), 0);
   const ticks: number[] = [];
   for (let v = 0; v <= top; v += step) ticks.push(v);
-  const title = { jour: '', semaine: 'Km par jour', mois: 'Km par semaine', annee: 'Km par mois' }[props.period.kind];
+  const title = { jour: 'Km par jour', semaine: 'Km par semaine', mois: 'Km par mois', annee: 'Km par an', global: '' }[
+    bars[0]?.period.kind ?? 'jour'
+  ];
 
   const chart = (
     <>

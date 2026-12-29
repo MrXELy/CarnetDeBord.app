@@ -1,4 +1,6 @@
+import { addDays } from 'date-fns';
 import { odometerReadings, plateKey, type TripEvent } from '../types';
+import { weekStart } from './dates';
 
 /**
  * Consommation de gasoil.
@@ -258,6 +260,32 @@ export function fuelReport(
   if (report.used != null) report.used = Math.round(report.used);
   report.rate = report.used != null && report.km > 0 ? (report.used / report.km) * 100 : null;
   return report;
+}
+
+/**
+ * Bilan sur tout l'historique : somme des semaines. Calculé d'un coup, il compterait du premier au dernier relevé d'un
+ * tracteur, y compris les km faits par un autre chauffeur entre deux périodes où je l'ai eu.
+ */
+export function fuelReportByWeek(events: TripEvent[], intervals: FuelInterval[] = fuelIntervals(events)): FuelReport {
+  const weeks = new Map<number, TripEvent[]>();
+  for (const e of events) {
+    if (e.deleted_at) continue;
+    const key = weekStart(new Date(e.occurred_at)).getTime();
+    const list = weeks.get(key);
+    if (list) list.push(e);
+    else weeks.set(key, [e]);
+  }
+  const total: FuelReport = { bought: 0, km: 0, used: 0, measuredKm: 0, rate: null };
+  for (const [key, list] of weeks) {
+    const start = new Date(key);
+    const week = fuelReport(list, start, addDays(start, 7), intervals);
+    total.bought += week.bought;
+    total.km += week.km;
+    total.measuredKm += week.measuredKm;
+    total.used = total.used == null || week.used == null ? null : total.used + week.used;
+  }
+  total.rate = total.used != null && total.km > 0 ? (total.used / total.km) * 100 : null;
+  return total;
 }
 
 export const formatRate = (rate: number) =>

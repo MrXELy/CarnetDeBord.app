@@ -2,6 +2,7 @@ import { addHours, getISOWeek, isSameDay } from 'date-fns';
 import { CalendarDays, CalendarCheck, Map as MapIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { listWeeks, monthLabel, weekLabel, weekStart } from '../lib/dates';
+import { periodAt, type Period } from '../lib/stats';
 import { useEvents } from '../lib/useEvents';
 import { useSheet } from '../lib/useSheet';
 
@@ -9,15 +10,15 @@ interface Props {
   /** Semaine affichée actuellement (mise en évidence dans la liste). */
   current: Date;
   onPick: (start: Date) => void;
-  /** Ouvre la carte d'un mois (« Janvier 2026 »). */
-  onMonthMap: (month: string) => void;
+  /** Ouvre la carte d'un mois, ou sans période, celle de dates à choisir. */
+  onPeriodMap: (month?: Period) => void;
   /** Ouvre la carte d'une semaine. */
   onWeekMap: (start: Date) => void;
   onClose: () => void;
 }
 
 /** Liste des semaines travaillées, groupées par mois, et saut à une date. */
-export default function WeekPicker({ current, onPick, onMonthMap, onWeekMap, onClose }: Props) {
+export default function WeekPicker({ current, onPick, onPeriodMap, onWeekMap, onClose }: Props) {
   const { events } = useEvents();
   const weeks = useMemo(() => listWeeks(events), [events]);
   const selected = useRef<HTMLButtonElement>(null);
@@ -88,6 +89,12 @@ export default function WeekPicker({ current, onPick, onMonthMap, onWeekMap, onC
               }}
             />
           </div>
+          {months.length > 0 && (
+            <button type="button" className="btn-secondary btn-icon lv-add" onClick={() => onPeriodMap()}>
+              <MapIcon size={18} />
+              Carte d’une période
+            </button>
+          )}
 
           {months.length === 0 ? (
             <p className="empty muted">Aucune semaine enregistrée.</p>
@@ -102,7 +109,7 @@ export default function WeekPicker({ current, onPick, onMonthMap, onWeekMap, onC
                   <button
                     type="button"
                     className="btn-link btn-icon month-map-btn"
-                    onClick={() => onMonthMap(m.label)}
+                    onClick={() => onPeriodMap(periodAt('mois', m.weeks[0].start))}
                     aria-label={`Carte de ${m.label.toLowerCase()}`}
                   >
                     <MapIcon size={16} />

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { periodAt, type Period, type Range } from '../../lib/stats';
 import { weekEnds } from '../../lib/weekEnds';
 import type { TripEvent } from '../../types';
-import { Section } from './shared';
+import { KV, Section } from './shared';
 
 /** Écart affiché jusqu'à 12 h de chaque côté ; au-delà, le point reste au bord. */
 const SCALE = 12 * 60;
@@ -27,11 +27,40 @@ export default function WeekEndSection(props: {
   events: TripEvent[];
   range: Range;
   now: Date;
+  /** Seulement l'heure habituelle et les extrêmes (global : une ligne par semaine serait trop long). */
+  summary?: boolean;
   onPick: (p: Period) => void;
 }) {
   const { events, range, now } = props;
   const data = useMemo(() => weekEnds(events, range, now), [events, range, now]);
   if (!data || data.weeks.length === 0) return null;
+
+  if (props.summary) {
+    const earliest = data.weeks.reduce((a, b) => (b.diff < a.diff ? b : a));
+    const latest = data.weeks.reduce((a, b) => (b.diff > a.diff ? b : a));
+    const extreme = (label: string, w: (typeof data.weeks)[number]) => (
+      <KV
+        label={label}
+        value={format(w.end, 'EEE HH:mm', { locale: fr })}
+        note={format(w.end, 'd MMM yyyy', { locale: fr })}
+        onClick={() => props.onPick(periodAt('semaine', addHours(w.week, 2)))}
+      />
+    );
+    return (
+      <Section title="Fin de semaine">
+        <div className="st-kv">
+          <KV label="Heure habituelle" value={`ven. ${clock(data.usual)}`} note="médiane des vendredis" />
+          <KV
+            label="Finies le vendredi"
+            value={data.weeks.filter((w) => !w.other).length}
+            note={`sur ${data.weeks.length} semaine${data.weeks.length > 1 ? 's' : ''}`}
+          />
+          {extreme('La plus tôt', earliest)}
+          {extreme('La plus tard', latest)}
+        </div>
+      </Section>
+    );
+  }
 
   return (
     <Section title="Fin de semaine">

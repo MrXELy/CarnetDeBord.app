@@ -1,5 +1,5 @@
 ---
-paths: ["src/lib/route.ts", "src/lib/weekStops.ts", "src/lib/weekStops.test.ts", "src/lib/weekMapGen.ts", "src/lib/weekMapGen.test.ts", "src/components/MapSvg.tsx", "src/components/WeekMap.tsx", "src/components/MonthMap.tsx", "src/components/RouteChoiceSheet.tsx", "src/components/RouteMap.tsx", "src/components/PlaceMapSheet.tsx"]
+paths: ["src/lib/route.ts", "src/lib/weekStops.ts", "src/lib/weekStops.test.ts", "src/lib/weekMapGen.ts", "src/lib/weekMapGen.test.ts", "src/components/MapSvg.tsx", "src/components/WeekMap.tsx", "src/components/PeriodMap.tsx", "src/lib/periodMap.ts", "src/lib/periodMap.test.ts", "src/components/RouteChoiceSheet.tsx", "src/components/RouteMap.tsx", "src/components/PlaceMapSheet.tsx"]
 ---
 
 # Cartes et itinéraires
@@ -8,14 +8,16 @@ Conditions des services utilisés : `services-publics.md`.
 
 ## Fichiers
 
-`MapSvg.tsx` : dessin commun des cartes (fond IGN, villes repères, tracés, export PNG). `WeekMap.tsx` et `MonthMap.tsx` : cartes de la semaine et du mois ; `WeekMap` avec `day` : carte d'une journée (lieux pris par `dayStops` dans `src/lib/weekStops.ts`) ; `src/lib/weekMapGen.ts` calcule et enregistre les itinéraires d'une semaine.
+`MapSvg.tsx` : dessin commun des cartes (fond IGN, villes repères, tracés, export PNG). `WeekMap.tsx` : carte de la semaine ; `PeriodMap.tsx` : carte d'un mois, d'une année ou d'une période libre (calcul pur et testé dans `src/lib/periodMap.ts`) ; `WeekMap` avec `day` : carte d'une journée (lieux pris par `dayStops` dans `src/lib/weekStops.ts`) ; `src/lib/weekMapGen.ts` calcule et enregistre les itinéraires d'une semaine.
 
 ## Cartes de la semaine, du mois et d'une journée
 
-- Accès au mois par « Carte du mois » dans la liste des semaines ; à une journée par la petite pastille carte à côté du nom du jour (page Semaine et accueil), ou en touchant un jour dans les cases sous la carte de la semaine (« Tout » puis un jour par case, à sa couleur ; sous elles, grands boutons « Image » et « Revoir en vidéo » / « Revoir la journée ») ; depuis les Statistiques, pastille sous le titre de la période (pas pour l'année).
+- Accès au mois par « Carte du mois » dans la liste des semaines ; à une journée par la petite pastille carte à côté du nom du jour (page Semaine et accueil), ou en touchant un jour dans les cases sous la carte de la semaine (« Tout » puis un jour par case, à sa couleur ; sous elles, grands boutons « Image » et « Revoir en vidéo » / « Revoir la journée ») ; depuis les Statistiques, pastille sous le titre de la période (année comprise ; onglet Global : période libre sur « Tout »).
 - Carte d'une journée : ses lieux renumérotés, départ du dernier lieu de la veille, chaque lieu avec seulement les étapes du jour ; itinéraires de la carte de la semaine (sinon lignes droites, bouton « Générer la semaine ») ; même ▶ pour la rejouer.
 - Réglages retenus sur l'appareil : itinéraires ou lignes droites, « France entière » (sinon cadrée sur les trajets), villes, départements, et numéros des étapes (carte de la semaine).
 - **Carte du mois** : un mois = les semaines rangées sous ce mois dans la liste (mois de leur **lundi**), entières ; elle réutilise les cartes des semaines. Une couleur par semaine, points sans numéro, pas de flèches.
+- **Carte d'une période** (« Choisir une semaine » → « Carte d'une période », ou onglet Global) : raccourcis 30 jours, 3 mois, cette année, tout, ou dates « Du » et « Au » ; **jours exacts** (choix de l'utilisateur), alors que mois et année gardent leurs semaines entières. Au-delà de 62 jours, une couleur et une ligne par mois (toucher ouvre la carte du mois). Itinéraires des semaines enregistrées réutilisés (`stopsBetween`), jamais de carte propre à la période. **Générer** calcule les semaines manquantes entières, seulement les tronçons nouveaux ou changés ; nombre de trajets et durée annoncés avant, bouton « Arrêter », semaines finies gardées, écran gardé allumé (`wakeLock`).
+- **Semaines mises bout à bout** pour l'animation (`chainWeeks`) : la reprise du lundi, à moins de 1 km de la fin de semaine mais rarement au même point GPS, est réunie en un lieu et l'itinéraire du premier trajet y est rattaché (sinon ligne droite).
 - **Numéros masqués** (carte de la semaine) : un petit point par étape, sans regroupement des lieux proches ; la liste sous la carte garde les numéros. **France entière** : toute la métropole, agrandie si un trajet en sort. **Enregistrer l'image** : bouton rond à icône posé en bas à droite de la carte ; seul « Générer / Régénérer » reste sous la carte.
 
 ## Itinéraires (choix faits)

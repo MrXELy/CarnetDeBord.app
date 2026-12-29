@@ -1632,6 +1632,11 @@ legend { margin-bottom: 6px; }
 .replay-making .btn-link { justify-self: center; }
 
 .map-generate { width: 100%; }
+
+/* Carte d'une période : raccourcis, puis dates de début et de fin. */
+.period-choice { display: grid; gap: 10px; }
+.period-choice .segmented { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.7fr); }
+.period-choice .segmented button { padding: 11px 1px; font-size: 0.88rem; }
 .map-route-toggle { justify-self: center; margin-top: -6px; font-size: 0.85rem; }
 
 .map-legend {
@@ -1875,7 +1880,9 @@ button.mini-tile:active,
 }
 
 /* ---------- Statistiques ---------- */
-.st-kinds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.st-kinds { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+/* Cinq onglets sur la largeur d'un petit téléphone. */
+.st-kinds button { padding: 11px 1px; font-size: 0.88rem; }
 
 .st-nav { display: flex; align-items: center; gap: 10px; }
 .st-nav .round-btn:disabled { opacity: 0.35; cursor: default; }

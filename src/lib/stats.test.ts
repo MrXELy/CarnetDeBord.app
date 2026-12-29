@@ -4,6 +4,7 @@ import { kmTimeline } from './emptyKm';
 import { fuelIntervals } from './fuel';
 import {
   clientGrouper,
+  globalPeriod,
   kmByDay,
   nowIsStale,
   periodAt,
@@ -235,5 +236,32 @@ describe('workTimes au changement d’heure', () => {
     const day = [ev('debut_journee', '2026-10-25T05:00'), ev('fin_journee', '2026-10-25T15:00')];
     const t = workTimes(day, { start: new Date('2026-10-25T00:00'), end: new Date('2026-10-26T00:00') });
     expect([t.avgStart, t.avgEnd]).toEqual([5 * 60, 15 * 60]);
+  });
+});
+
+describe('global', () => {
+  const events = [
+    ev('livraison', '2026-03-10T10:00', { odometer_km: 1500 }),
+    ev('debut_journee', '2026-03-10T06:00', { odometer_km: 1300 }),
+    ev('chargement', '2025-11-04T08:00', { odometer_km: 1000 }),
+    ev('chargement', '2024-01-01T08:00', { deleted_at: '2024-01-01T09:00:00Z' }),
+  ];
+  const now = d('2026-03-12T12:00');
+  const period = globalPeriod(events, now);
+
+  it('part de la première étape connue (pas des supprimées), sans fin ni période d’avant', () => {
+    expect(period).toEqual({ kind: 'global', anchor: d('2025-11-04T00:00') });
+    expect(shiftPeriod(period, 1)).toEqual(period);
+    const { range } = previousRange(period, now);
+    expect(range.start).toEqual(range.end);
+    expect(nowIsStale(now, d('2026-03-12T12:05'), period)).toBe(false);
+    const s = periodStats(events, [], periodRange(period), [], kmTimeline(events));
+    expect([s.km, s.days]).toEqual([500, 2]);
+    expect(globalPeriod([], now).anchor).toEqual(d('2026-03-12T00:00'));
+  });
+
+  it('une barre par mois, puis par année au-delà de 2 ans', () => {
+    expect(subPeriods(period, now).map(shortLabel)).toEqual(['N', 'D', 'J', 'F', 'M']);
+    expect(subPeriods(period, d('2028-03-12T12:00')).map(shortLabel)).toEqual(['2025', '2026', '2027', '2028']);
   });
 });

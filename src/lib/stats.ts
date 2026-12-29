@@ -23,16 +23,16 @@ import { emptyReport, kmSegments, type EmptyReport, type KmTimeline } from './em
 import { fuelReport, type FuelInterval, type FuelReport } from './fuel';
 
 /**
- * Statistiques par jour, semaine, mois ou année.
+ * Statistiques par jour, semaine, mois, année, ou sur tout l'historique (« global »).
  * Mêmes règles que le reste de l'appli : la semaine commence le dimanche à 22h, et un mois (ou une année)
  * regroupe les semaines entières dont le lundi tombe dans ce mois, comme la liste des semaines.
  */
 
-export type PeriodKind = 'jour' | 'semaine' | 'mois' | 'annee';
+export type PeriodKind = 'jour' | 'semaine' | 'mois' | 'annee' | 'global';
 
 export interface Period {
   kind: PeriodKind;
-  /** Jour : le jour (minuit) ; semaine : le dimanche à 22h ; mois et année : le 1er à minuit. */
+  /** Jour : le jour (minuit) ; semaine : le dimanche à 22h ; mois et année : le 1er à minuit ; global : le premier jour. */
   anchor: Date;
 }
 
@@ -61,8 +61,13 @@ export function periodAt(kind: PeriodKind, date: Date): Period {
       return { kind, anchor: startOfMonth(monday) };
     case 'annee':
       return { kind, anchor: startOfYear(monday) };
+    case 'global':
+      return { kind, anchor: workDay(date) };
   }
 }
+
+/** Fin d'une période sans fin (global). */
+const NO_END = new Date(9999, 0, 1);
 
 export function periodRange({ kind, anchor }: Period): Range {
   switch (kind) {
@@ -74,7 +79,18 @@ export function periodRange({ kind, anchor }: Period): Range {
       return { start: subHours(firstMonday(anchor), 2), end: subHours(firstMonday(addMonths(anchor, 1)), 2) };
     case 'annee':
       return { start: subHours(firstMonday(anchor), 2), end: subHours(firstMonday(addYears(anchor, 1)), 2) };
+    case 'global':
+      return { start: dayStart(anchor), end: NO_END };
   }
+}
+
+/** Tout l'historique : du premier jour noté, sans fin. */
+export function globalPeriod(events: TripEvent[], now = new Date()): Period {
+  const first = events.reduce(
+    (min, e) => (!e.deleted_at && e.occurred_at < min ? e.occurred_at : min),
+    now.toISOString(),
+  );
+  return periodAt('global', parseISO(first));
 }
 
 export function shiftPeriod({ kind, anchor }: Period, delta: number): Period {
@@ -87,6 +103,8 @@ export function shiftPeriod({ kind, anchor }: Period, delta: number): Period {
       return { kind, anchor: addMonths(anchor, delta) };
     case 'annee':
       return { kind, anchor: addYears(anchor, delta) };
+    case 'global':
+      return { kind, anchor };
   }
 }
 
@@ -102,11 +120,16 @@ export function periodTitle({ kind, anchor }: Period, now = new Date()): string 
       return capitalize(format(anchor, 'MMMM yyyy', { locale: fr }));
     case 'annee':
       return `Année ${anchor.getFullYear()}`;
+    case 'global':
+      return 'Tout l’historique';
   }
 }
 
-/** Découpage pour le graphique : jours d'une semaine, semaines d'un mois, mois d'une année. */
-export function subPeriods(period: Period): Period[] {
+/** Global : une barre par mois jusqu'à 2 ans, puis une par année. */
+const MAX_MONTH_BARS = 24;
+
+/** Découpage pour le graphique : jours d'une semaine, semaines d'un mois, mois d'une année, mois ou années en global. */
+export function subPeriods(period: Period, now = new Date()): Period[] {
   const { start, end } = periodRange(period);
   const list: Period[] = [];
   if (period.kind === 'semaine') {
@@ -115,6 +138,13 @@ export function subPeriods(period: Period): Period[] {
     for (let w = start; w < end; w = weekStart(addDays(mondayOf(w), 7))) list.push({ kind: 'semaine', anchor: w });
   } else if (period.kind === 'annee') {
     for (let i = 0; i < 12; i++) list.push({ kind: 'mois', anchor: addMonths(period.anchor, i) });
+  } else if (period.kind === 'global') {
+    for (const kind of ['mois', 'annee'] as const) {
+      list.length = 0;
+      const last = periodAt(kind, now).anchor;
+      for (let p = periodAt(kind, start); p.anchor <= last; p = shiftPeriod(p, 1)) list.push(p);
+      if (list.length <= MAX_MONTH_BARS) break;
+    }
   }
   return list;
 }
@@ -132,6 +162,11 @@ export function shortLabel({ kind, anchor }: Period): string {
  * (mercredi soir comparé au mercredi soir d'avant, pas à une semaine entière).
  */
 export function previousRange(period: Period, now = new Date()): { range: Range; partial: boolean } {
+  // Global : rien avant.
+  if (period.kind === 'global') {
+    const { start } = periodRange(period);
+    return { range: { start, end: start }, partial: false };
+  }
   const current = periodRange(period);
   const prev = periodRange(shiftPeriod(period, -1));
   if (now <= current.start || now >= current.end) return { range: prev, partial: false };

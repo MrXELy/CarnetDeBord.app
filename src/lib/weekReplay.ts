@@ -1,7 +1,17 @@
 import { parseISO } from 'date-fns';
 import { eventTypeInfo, type MapLeg, type TripEvent } from '../types';
 import { formatPlace } from './geo';
-import { dayColor, dayKey, distanceKm, segmentKey, stopSegments, type Stop } from './weekStops';
+import { simplify } from './route';
+import {
+  dayColor,
+  dayKey,
+  distanceKm,
+  periodScale,
+  segmentKey,
+  stopSegments,
+  type PeriodScale,
+  type Stop,
+} from './weekStops';
 
 type Point = [number, number];
 
@@ -10,6 +20,9 @@ type Point = [number, number];
  * Le temps de l'animation n'est pas le temps réel : le camion roule **toujours à la même vitesse à l'écran**
  * (durée d'un trajet selon la longueur de son tracé) ; arrêts et repos ont une durée fixe, le temps de lire,
  * réduite seulement si l'animation est trop courte pour tout montrer.
+ *
+ * Plus de 7 jours (`scale` autre que « detail ») : version longue, le camion roule sans s'arrêter. Ni arrêts, ni
+ * repos, ni heures, ni textes : seulement les trajets, la date et les km.
  */
 export interface Replay {
   phases: Phase[];
@@ -20,6 +33,7 @@ export interface Replay {
   /** Tracés des trajets, dans l'ordre, avec leurs longueurs cumulées. */
   drives: Drive[];
   stops: Stop[];
+  scale: PeriodScale;
 }
 
 interface Drive {
@@ -57,6 +71,8 @@ type PhaseInput = DistributiveOmit<Phase, 'from' | 'to' | 'kmBefore'>;
 export interface ReplayFrame {
   kind: 'drive' | 'stop' | 'rest';
   day: string;
+  /** Couleur du moment : celle du jour, ou du trajet (semaine ou mois) en version longue. */
+  color: string;
   clock: Date;
   km: number;
   /** Tracés déjà parcourus (le dernier peut être en cours). */
@@ -75,6 +91,10 @@ const REST_SECONDS = 2.6;
 const MAX_PAUSE_SHARE = 0.6;
 /** Vitesse supposée quand l'heure réelle du trajet n'est pas fiable (repos compris dedans). */
 const ASSUMED_KMH = 70;
+/** Au-delà de 2 mois, la caméra ne s'approche pas plus que cela de la vue d'ensemble (calque des trajets net). */
+export const LONG_MAX_ZOOM = 1.5;
+/** Tracés allégés au-delà de 2 mois (environ 400 m, invisible à cette échelle) : des centaines à redessiner. */
+const LONG_TOLERANCE = 0.004;
 
 const time = (e: TripEvent) => parseISO(e.occurred_at).getTime();
 /** Heure de départ d'une étape : la fin du chargement ou de la livraison si elle est notée, sinon son heure. */
@@ -104,11 +124,14 @@ function cumulative(coords: Point[]): number[] {
 }
 
 /**
- * Prépare l'animation d'une semaine : lieux (`buildStops`) et itinéraires enregistrés (un par tronçon ;
+ * Prépare l'animation d'une semaine (ou d'une journée, d'un mois, d'une période) : lieux (`buildStops`) et itinéraires enregistrés (un par tronçon ;
  * à défaut, ligne droite). Les nuits (fin de journée puis début de journée) deviennent un court « repos ».
  */
 export function buildReplay(stops: Stop[], legs: MapLeg[] = [], duration = 30): Replay {
-  const byKey = new Map(legs.filter((l) => l.key).map((l) => [l.key!, l]));
+  // Le même trajet peut avoir pris deux routes différentes : d'abord l'itinéraire de ce jour-là.
+  const byKey = new Map(legs.filter((l) => l.key).flatMap((l) => [[l.key!, l] as const, [`${l.day}|${l.key}`, l]]));
+  const scale = periodScale(stops);
+  const long = scale !== 'detail';
   const phases: Phase[] = [];
   const drives: Drive[] = [];
   let total = 0;
@@ -120,6 +143,7 @@ export function buildReplay(stops: Stop[], legs: MapLeg[] = [], duration = 30): 
 
   /** Arrêts d'un lieu : ses étapes, coupées en deux par un repos (fin de journée puis début de journée). */
   function addStop(index: number) {
+    if (long) return;
     const stop = stops[index];
     let group: TripEvent[] = [];
     const flush = () => {
@@ -156,9 +180,12 @@ export function buildReplay(stops: Stop[], legs: MapLeg[] = [], duration = 30): 
 
   if (stops.length) addStop(0);
   for (const segment of stopSegments(stops)) {
-    const leg = byKey.get(segmentKey(segment));
+    const key = segmentKey(segment);
+    const leg = byKey.get(`${segment.day}|${key}`) ?? byKey.get(key);
     const coords: Point[] = leg?.coords.length
-      ? leg.coords
+      ? scale === 'mois'
+        ? simplify(leg.coords, LONG_TOLERANCE)
+        : leg.coords
       : [
           [segment.from.lat, segment.from.lon],
           [segment.to.lat, segment.to.lon],
@@ -173,7 +200,7 @@ export function buildReplay(stops: Stop[], legs: MapLeg[] = [], duration = 30): 
     // Départ après une fin de journée (lieu de repos différent du lieu de reprise) ou trajet de plus de 12 h :
     // repos d'abord, puis trajet à vitesse supposée.
     const estimated = (driveKm / ASSUMED_KMH) * 3_600_000;
-    if (departure.type === 'fin_journee' || hours(realTo - realFrom) > 12) {
+    if (!long && (departure.type === 'fin_journee' || hours(realTo - realFrom) > 12)) {
       const restEnd = Math.max(realFrom, realTo - estimated);
       if (restEnd > realFrom) {
         push(REST_SECONDS, {
@@ -188,7 +215,7 @@ export function buildReplay(stops: Stop[], legs: MapLeg[] = [], duration = 30): 
         realFrom = restEnd;
       }
     }
-    drives.push({ color: dayColor(segment.day), coords, cum, km: driveKm });
+    drives.push({ color: segment.to.color, coords, cum, km: driveKm });
     // Poids d'un trajet : longueur du tracé à l'écran (vitesse constante), convertie en secondes plus bas.
     push(cum.at(-1)!, {
       kind: 'drive',
@@ -214,7 +241,7 @@ export function buildReplay(stops: Stop[], legs: MapLeg[] = [], duration = 30): 
     p.from = at;
     p.to = at += length;
   }
-  return { phases, total: at, drives, stops, readableDuration: Math.ceil(pauses / MAX_PAUSE_SHARE) };
+  return { phases, total: at, drives, stops, scale, readableDuration: Math.ceil(pauses / MAX_PAUSE_SHARE) };
 }
 
 /** Partie d'un tracé parcourue à la fraction `f` de sa longueur, et la position atteinte. */
@@ -266,10 +293,12 @@ export function replayFrame(replay: Replay, t: number): ReplayFrame | null {
     const stop = stops[phase.stop];
     truck = [stop.lat, stop.lon];
   }
+  // Pendant un repos, le jour suit l'horloge (la nuit passe au lendemain).
+  const day = phase.kind === 'rest' ? dayKey(clock.toISOString()) : phase.day;
   return {
     kind: phase.kind,
-    // Pendant un repos, le jour suit l'horloge (la nuit passe au lendemain).
-    day: phase.kind === 'rest' ? dayKey(clock.toISOString()) : phase.day,
+    day,
+    color: replay.scale !== 'detail' && phase.kind === 'drive' ? drives[phase.drive].color : dayColor(day),
     clock,
     km,
     lines,

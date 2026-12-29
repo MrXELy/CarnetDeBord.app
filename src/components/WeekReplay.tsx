@@ -7,11 +7,11 @@ import { updateSettings, useSettings } from '../lib/settings';
 import { useSheet } from '../lib/useSheet';
 import type { ReplayVideo } from '../lib/replayVideo';
 import { buildReplay, replayFrame } from '../lib/weekReplay';
-import type { Stop } from '../lib/weekStops';
+import { dayKey, type Stop } from '../lib/weekStops';
 import type { MapLeg } from '../types';
 
 interface Props {
-  /** Titre de la fenêtre : « Semaine rejouée », « Journée rejouée », « Mois rejoué ». */
+  /** Titre de la fenêtre : « Semaine rejouée », « Journée rejouée », « Mois rejoué », « Période rejouée ». */
   heading: string;
   /** Petit titre en haut de l'image : « Semaine 43 · 19 – 25 oct. », « Octobre 2026 ». */
   title: string;
@@ -40,7 +40,7 @@ const LABEL_FADE_SECONDS = 1.5;
 const PREVIEW_FRAME_MS = 1000 / 30 - 4;
 
 /**
- * Semaine (ou journée, ou mois) rejouée : animation des trajets dans l'ordre chronologique,
+ * Semaine (ou journée, mois, période) rejouée : animation des trajets dans l'ordre chronologique,
  * au format et à la durée choisis.
  */
 export default function WeekReplay({ heading, title, fileName, when, stops, legs, onClose }: Props) {
@@ -88,16 +88,21 @@ export default function WeekReplay({ heading, title, fileName, when, stops, legs
     return () => cancelAnimationFrame(raf);
   }, [playing, length]);
 
+  const long = replay.scale !== 'detail';
+  const summary = useMemo(() => {
+    const { stops } = replay;
+    // Version longue : jours où il y a au moins une étape, même sans changer de lieu ; un lieu revu compte à chaque fois.
+    const days = new Set(
+      long ? stops.flatMap((s) => s.events.map((e) => dayKey(e.occurred_at))) : stops.map((s) => s.day),
+    ).size;
+    return `${days} jour${days > 1 ? 's' : ''} · ${stops.length.toLocaleString('fr-FR')} ${long ? 'arrêts' : 'lieux'}`;
+  }, [replay, long]);
+
   /** Dessine l'image de la seconde `seconds` (aperçu comme vidéo : exactement la même image). */
   function drawAt(ctx: CanvasRenderingContext2D, seconds: number) {
     const frame = replayFrame(replay, Math.min(seconds / replay.total, 1));
     if (!frame) return;
     // Fin : vue d'ensemble, avec le bilan.
-    const days = new Set(replay.stops.map((s) => s.day)).size;
-    const shown =
-      seconds > replay.total
-        ? { ...frame, caption: `${days} jour${days > 1 ? 's' : ''} · ${replay.stops.length} lieux` }
-        : frame;
     drawReplayFrame(
       ctx,
       fmt,
@@ -105,9 +110,10 @@ export default function WeekReplay({ heading, title, fileName, when, stops, legs
       cameraAt(camera, seconds),
       { cities: mapCities, departments: mapDepartments },
       replay,
-      shown,
+      frame,
       Math.min(seconds / length, 1),
       1 - Math.min(Math.max((seconds - replay.total) / LABEL_FADE_SECONDS, 0), 1),
+      seconds > replay.total ? summary : undefined,
     );
   }
 
@@ -310,9 +316,11 @@ export default function WeekReplay({ heading, title, fileName, when, stops, legs
               )}
               <p className="hint">
                 La caméra suit le camion, puis recule sur tous les trajets à la fin (4,5 s de plus). Le camion roule
-                toujours à la même vitesse ; arrêts et nuits durent le temps de lire (moins si l’animation est courte).
-                Chaque lieu atteint garde le nom de sa ville. Itinéraires des cartes des semaines (lignes droites si
-                elles ne sont pas générées).
+                toujours à la même vitesse
+                {long
+                  ? ', sans s’arrêter : au-delà d’une semaine, ni heures, ni nuits, ni étapes. '
+                  : ' ; arrêts et nuits durent le temps de lire (moins si l’animation est courte). Chaque lieu atteint garde le nom de sa ville. '}
+                Itinéraires des cartes des semaines (lignes droites si elles ne sont pas générées).
               </p>
             </>
           )}

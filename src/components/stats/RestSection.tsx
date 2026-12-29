@@ -15,6 +15,8 @@ export default function RestSection(props: {
   events: TripEvent[];
   range: Range;
   now: Date;
+  /** Sans la liste des alertes (global : elle serait trop longue). */
+  summary?: boolean;
   onPick: (p: Period) => void;
 }) {
   const { events, range, now } = props;
@@ -44,7 +46,7 @@ export default function RestSection(props: {
         <KV label="Infractions" value={errors} note="repos trop courts ou trop tard" />
         <KV label="À vérifier" value={s.alerts.length - errors} note="réduits, oublis…" />
       </div>
-      {s.alerts.length > 0 && (
+      {!props.summary && s.alerts.length > 0 && (
         <ul className="st-rest-alerts">
           {s.alerts.map((a) => (
             <li key={a.id}>

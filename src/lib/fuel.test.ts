@@ -4,6 +4,7 @@ import {
   averageRate,
   fuelIntervals,
   fuelReport,
+  fuelReportByWeek,
   intervalRate,
   isDoumenCity,
   isFullTank,
@@ -230,5 +231,21 @@ describe('sinceLastFull', () => {
     expect(sinceLastFull(events, c).map((e) => e.id)).toEqual([a.id, b.id, c.id]);
     expect(sinceLastFull(events, b).map((e) => e.id)).toEqual([a.id, b.id]);
     expect(sinceLastFull(events, a)).toEqual([]);
+  });
+});
+
+describe('fuelReportByWeek', () => {
+  it('ne compte pas les km faits par un autre entre deux périodes avec le même tracteur', () => {
+    const events = [
+      plein('2026-01-05T08:00', 1000, 300),
+      plein('2026-01-08T08:00', 2000, 300),
+      // Rendu à 2000 km, repris deux mois plus tard à 30000 km.
+      plein('2026-03-09T08:00', 30000, 300),
+      plein('2026-03-12T08:00', 31000, 280),
+    ];
+    const report = fuelReportByWeek(events);
+    expect(report).toMatchObject({ bought: 1180, km: 2000, used: 580, measuredKm: 2000 });
+    expect(report.rate).toBeCloseTo(29);
+    expect(fuelReport(events, new Date('2026-01-01'), new Date('2027-01-01')).km).toBe(30000);
   });
 });
