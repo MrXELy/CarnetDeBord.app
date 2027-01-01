@@ -37,7 +37,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon.svg'],
       // Police Figtree gardée hors ligne : seulement les caractères latins, utiles en français.
-      injectManifest: { globPatterns: ['**/*.{js,css,html}', '**/figtree-latin-*.woff2'] },
+      // Sans les extras de jsPDF (html2canvas, dompurify, canvg) : ils ne servent qu'à .html() et .svg(), jamais appelés.
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html}', '**/figtree-latin-*.woff2'],
+        globIgnores: ['**/html2canvas-*.js', '**/purify.es-*.js', '**/index.es-*.js'],
+      },
       // Service worker aussi sur le serveur de test (notifications), sans rien garder hors ligne.
       devOptions: { enabled: true, type: 'module' },
       manifest: {

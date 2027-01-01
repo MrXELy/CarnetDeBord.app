@@ -17,6 +17,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.135.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
+import { limitError, periodStarts } from './limits.ts';
 
 // « printed » : lecture économique (~40 fois moins chère), par défaut. « handwritten » : la plus fiable.
 const MODELS = {
@@ -25,9 +26,6 @@ const MODELS = {
 } as const;
 type Mode = keyof typeof MODELS;
 const MAX_TOKENS = 1500;
-const LIMIT_PER_PHOTO = 2;
-const LIMIT_PER_DAY = 30;
-const LIMIT_PER_MONTH = 300;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 // Tarifs en $ par million de jetons (entrée, sortie), pour estimer le coût de chaque lecture.
@@ -171,9 +169,7 @@ Deno.serve(async (req) => {
   const mode: Mode = !odometer && body.mode === 'handwritten' ? 'handwritten' : 'printed';
 
   // 2. Limites, vérifiées avant toute dépense.
-  const now = new Date();
-  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const { dayStart, monthStart } = periodStarts(new Date());
   const count = async (filter: (q: any) => any) => {
     const { count, error } = await filter(
       admin.from('ocr_usage').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
@@ -182,15 +178,13 @@ Deno.serve(async (req) => {
     return count ?? 0;
   };
   try {
-    if ((await count((q) => q.eq('photo_path', path))) >= LIMIT_PER_PHOTO) {
-      return reply(429, { error: `Cette photo a déjà été lue ${LIMIT_PER_PHOTO} fois.` });
-    }
-    if ((await count((q) => q.gte('created_at', dayStart))) >= LIMIT_PER_DAY) {
-      return reply(429, { error: `Limite de ${LIMIT_PER_DAY} lectures par jour atteinte.` });
-    }
-    if ((await count((q) => q.gte('created_at', monthStart))) >= LIMIT_PER_MONTH) {
-      return reply(429, { error: `Limite de ${LIMIT_PER_MONTH} lectures par mois atteinte.` });
-    }
+    const [photo, day, month] = await Promise.all([
+      count((q) => q.eq('photo_path', path)),
+      count((q) => q.gte('created_at', dayStart)),
+      count((q) => q.gte('created_at', monthStart)),
+    ]);
+    const refused = limitError({ photo, day, month });
+    if (refused) return reply(429, { error: refused });
   } catch (err) {
     return reply(500, { error: `Suivi des lectures indisponible : ${String(err)}` });
   }

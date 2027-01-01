@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { departmentFromPostcode, formatPlace, placeFromLabel, placeFromPhoton, rankCommunes } from './geo';
+import { cityKey, departmentFromPostcode, formatPlace, placeFromLabel, placeFromPhoton, rankCommunes } from './geo';
+
+describe('cityKey', () => {
+  it('compare les villes sans accents, majuscules, tirets ni apostrophes, « St » valant « Saint »', () => {
+    expect(cityKey('St-Étienne')).toBe('saint etienne');
+    expect(cityKey(' SAINT ETIENNE ')).toBe('saint etienne');
+    expect(cityKey("L'Isle-Jourdain")).toBe(cityKey('l isle jourdain'));
+    expect(cityKey('Strasbourg')).toBe('strasbourg');
+  });
+});
 
 describe('departmentFromPostcode', () => {
   it.each([
@@ -33,7 +42,13 @@ describe('placeFromPhoton', () => {
   it("n'attribue pas de département hors de France", () => {
     const p = placeFromPhoton({
       geometry: { coordinates: [2.17, 41.38] },
-      properties: { name: 'Carrer de Mallorca', type: 'street', city: 'Barcelona', postcode: '08013', countrycode: 'es' },
+      properties: {
+        name: 'Carrer de Mallorca',
+        type: 'street',
+        city: 'Barcelona',
+        postcode: '08013',
+        countrycode: 'es',
+      },
     });
     expect(p).toMatchObject({ city: 'Barcelona', department: null, country_code: 'ES' });
     expect(formatPlace(p)).toBe('Barcelona (ES)');
@@ -48,7 +63,12 @@ describe('rankCommunes', () => {
       [c('Saint-Juvat', 663), c('Sainte-Julie', 1094), c('Saint-Junien', 11415), c('Saint-Just-Saint-Rambert', 15764)],
       'saint-ju',
     );
-    expect(ranked.map((x) => x.nom)).toEqual(['Saint-Just-Saint-Rambert', 'Saint-Junien', 'Saint-Juvat', 'Sainte-Julie']);
+    expect(ranked.map((x) => x.nom)).toEqual([
+      'Saint-Just-Saint-Rambert',
+      'Saint-Junien',
+      'Saint-Juvat',
+      'Sainte-Julie',
+    ]);
   });
 
   it('ignore accents et tirets', () => {
@@ -59,7 +79,11 @@ describe('rankCommunes', () => {
 
 describe('placeFromLabel', () => {
   it('relit « Ville (département) » et « Ville (pays) »', () => {
-    expect(placeFromLabel('Lézignan-Corbières (11)')).toMatchObject({ city: 'Lézignan-Corbières', department: '11', country_code: 'FR' });
+    expect(placeFromLabel('Lézignan-Corbières (11)')).toMatchObject({
+      city: 'Lézignan-Corbières',
+      department: '11',
+      country_code: 'FR',
+    });
     expect(placeFromLabel('Ajaccio (2A)')).toMatchObject({ city: 'Ajaccio', department: '2A', country_code: 'FR' });
     expect(placeFromLabel('Saint-Denis (974)')).toMatchObject({ department: '974' });
     expect(placeFromLabel('Barcelona (ES)')).toMatchObject({ city: 'Barcelona', department: null, country_code: 'ES' });

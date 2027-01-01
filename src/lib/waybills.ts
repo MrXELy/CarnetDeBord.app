@@ -14,11 +14,6 @@ export function isBlankWaybill(w: Waybill): boolean {
   );
 }
 
-/** Nom court d'une LV : client, sinon expéditeur, sinon numéro. */
-export function waybillTitle(w: Waybill): string {
-  return w.consignee || w.shipper || (w.number ? `LV ${w.number}` : 'Client non renseigné');
-}
-
 /** Noms des LV d'une étape, sans doublon (« Placoplâtre, Knauf ») : chargeurs ou destinataires. */
 export function namesOf(waybills: Waybill[], side: 'shipper' | 'consignee'): string {
   return [...new Set(waybills.map((w) => w[side]?.trim()).filter(Boolean))].join(', ');

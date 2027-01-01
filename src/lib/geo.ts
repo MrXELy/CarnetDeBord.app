@@ -100,26 +100,30 @@ export function placeFromCommune(c: Commune, postcode?: string): Place {
   };
 }
 
-/** « Saint-Étienne » → « saint etienne », pour comparer sans accents ni tirets. */
-const normalize = (s: string) =>
+/**
+ * Clé de comparaison d'un nom de ville, la même partout : sans accents, majuscules, tirets ni apostrophes,
+ * et « St » = « Saint » (« St-Étienne » → « saint etienne »).
+ */
+export const cityKey = (s: string) =>
   s
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[-'’\s]+/g, ' ')
+    .replace(/\bst\b/g, 'saint')
+    .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
 /** Même ville, aux accents, tirets et majuscules près. */
-export const sameCity = (a: string, b: string) => normalize(a) === normalize(b);
+export const sameCity = (a: string, b: string) => cityKey(a) === cityKey(b);
 
 /**
  * Classe les communes : nom exact d'abord, puis celles dont le nom commence par la saisie,
  * puis les autres ; à égalité, la plus peuplée d'abord.
  */
 export function rankCommunes(communes: Commune[], query: string): Commune[] {
-  const q = normalize(query);
+  const q = cityKey(query);
   const rank = (c: Commune) => {
-    const name = normalize(c.nom);
+    const name = cityKey(c.nom);
     return name === q ? 0 : name.startsWith(q) ? 1 : 2;
   };
   return [...communes].sort((a, b) => rank(a) - rank(b) || (b.population ?? 0) - (a.population ?? 0));
@@ -161,15 +165,15 @@ export async function searchCities(query: string, europe: boolean, signal?: Abor
  * Renvoie null si aucune ville ne correspond au nom lu.
  */
 export async function resolveCity(city: string, department: string | null): Promise<Place | null> {
-  const name = normalize(city);
+  const name = cityKey(city);
   if (!name) return null;
   const french = await searchFrenchCities(city).catch(() => []);
-  const sameName = french.filter((p) => normalize(p.city) === name);
+  const sameName = french.filter((p) => cityKey(p.city) === name);
   const found = sameName.find((p) => p.department === department) ?? sameName[0];
   if (found) return found;
   // Ville étrangère (Espagne, Italie…) : recherche européenne, nom identique exigé.
   const european = await searchCities(city, true).catch(() => []);
-  return european.find((p) => normalize(p.city) === name) ?? null;
+  return european.find((p) => cityKey(p.city) === name) ?? null;
 }
 
 /** « Toulouse (31) » → ville + département ; « Barcelona (ES) » → ville + pays (inverse de formatPlace). */

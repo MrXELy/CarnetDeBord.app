@@ -164,6 +164,7 @@ describe('isDoumenCity', () => {
     expect(isDoumenCity('Monteux')).toBe(true);
     expect(isDoumenCity('saint loubes')).toBe(true);
     expect(isDoumenCity('Boulazac Isle Manoire')).toBe(true);
+    expect(isDoumenCity('St-Loubès')).toBe(true); // « St » = « Saint », comme pour les bases des frais
     expect(isDoumenCity('Toulouse')).toBe(false);
     expect(isDoumenCity('')).toBe(false);
   });

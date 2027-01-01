@@ -3,6 +3,7 @@ import { fr } from 'date-fns/locale';
 import { CITIES } from '../assets/cities';
 import { DEPARTEMENTS_PATH, FRANCE_PATH, project, type Box, type Point } from '../components/MapSvg';
 import { monthLabel, weekStart } from './dates';
+import { cityKey } from './geo';
 import { LONG_MAX_ZOOM, type Replay, type ReplayFrame } from './weekReplay';
 import { dayKey, type PeriodScale } from './weekStops';
 
@@ -53,14 +54,6 @@ export type Rect = [number, number, number, number];
 
 const overlaps = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** Nom comparé sans accents ni majuscules : « Béziers » et « BEZIERS » sont la même ville. */
-const nameKey = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-
 /** Nom d'une ville atteinte, posé à côté de son point. */
 export interface StopLabel {
   name: string;
@@ -88,7 +81,7 @@ export function placeLabels(
   const seen = new Set<string>();
   for (let i = stops.length - 1; i >= 0; i--) {
     const { name, at } = stops[i];
-    const key = nameKey(name);
+    const key = cityKey(name);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const [x, y] = at;
@@ -161,7 +154,7 @@ function drawCities(
   ctx.textAlign = 'left';
   for (const c of [...CITIES].sort((a, b) => a.rank - b.rank)) {
     // Ville déjà écrite à côté d'un lieu atteint : pas deux fois.
-    if (c.rank > maxRank || named.has(nameKey(c.name))) continue;
+    if (c.rank > maxRank || named.has(cityKey(c.name))) continue;
     const [x, y] = toXY([c.lat, c.lon]);
     const w = ctx.measureText(c.name).width + 16;
     const left = x + w > width;
@@ -360,7 +353,7 @@ export function drawReplayFrame(
       }),
       ...labels.map((l) => l.rect),
     ];
-    drawCities(ctx, box, top, W, taken, new Set(labels.map((l) => nameKey(l.name))), toXY);
+    drawCities(ctx, box, top, W, taken, new Set(labels.map((l) => cityKey(l.name))), toXY);
   }
   if (replay.scale === 'mois') drawLongLines(ctx, box, fmt, replay, frame.lines);
   else drawLines(ctx, box, top, W, frame.lines);

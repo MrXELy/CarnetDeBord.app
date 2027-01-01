@@ -3,7 +3,8 @@ import { plateKey, type TripEvent, type Waybill } from '../types';
 import type { Allowance } from './allowances';
 import { workDay } from './dates';
 import { kmSegments } from './emptyKm';
-import { isFullTank, plainCity as plain } from './fuel';
+import { isFullTank } from './fuel';
+import { cityKey } from './geo';
 
 /** Réglages de la feuille de semaine (Options), partagés entre les appareils. */
 export interface SheetSettings {
@@ -131,11 +132,11 @@ export function sheetPlace(e: Pick<TripEvent, 'city' | 'department' | 'country_c
 export function fuelColumn(e: Pick<TripEvent, 'station' | 'city'>, depots: SheetDepot[]): number {
   if (e.station === 'AS24') return AS24;
   if (e.station === 'DKV') return DKV;
-  const city = ` ${plain(e.city ?? '')} `;
+  const city = ` ${cityKey(e.city ?? '')} `;
   const index = depots.slice(0, DEPOT_COUNT).findIndex((d) =>
     (d.cities.trim() || d.label)
       .split(',')
-      .map(plain)
+      .map(cityKey)
       .some((name) => name && city.includes(` ${name} `)),
   );
   return index >= 0 ? index : DIVERS;

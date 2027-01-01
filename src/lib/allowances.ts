@@ -1,7 +1,7 @@
 import { addDays, format, isSunday, parseISO, set, startOfDay } from 'date-fns';
 import type { Place, TripEvent } from '../types';
 import { workDay } from './dates';
-import { normalize } from './search';
+import { cityKey } from './geo';
 
 /**
  * Frais de déplacement (indemnités de route), calculés d'après l'heure et le lieu
@@ -76,13 +76,6 @@ export interface Allowance {
   /** Repas du midi ou du soir (feuille de remboursement). */
   meal?: 'midi' | 'soir';
 }
-
-/** Comparaison des noms de villes : sans accents, majuscules, tirets ni « Saint »/« St ». */
-const cityKey = (city: string) =>
-  normalize(city)
-    .replace(/\bst\b/g, 'saint')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 
 export function isAtBase(place: Pick<Place, 'city' | 'department'>, bases: Place[]): boolean {
   const key = cityKey(place.city ?? '');
